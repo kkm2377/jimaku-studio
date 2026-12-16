@@ -3,6 +3,13 @@
 All notable changes to **Jimaku Studio** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [2.1.1] - 2026-12-16
+
+### Documentation & Onboarding
+- Fixed local AI setup command (`requirements-ai.txt`) and removed duplicate `.env` copy step after `./setup_no_ai.sh` so reinstalls never overwrite existing configurations.
+- Rewrote `README.md`, `README.ko.md`, and `README.ja.md` with a clear 2-mode comparison table (Free Local AI vs. Cloud API), 3 step-by-step usage tutorials (including extension-free local video subtitling at `/video`), Linux/Windows `faster-whisper` guidance, and a troubleshooting FAQ.
+- Shortened the synthetic Prime Video test job ID in `backend/tests/test_live_translation.py` to prevent secret-scanner false positives.
+
 ## [2.1.0] - 2026-12-16
 
 Initial public open-source release of **Jimaku Studio**.

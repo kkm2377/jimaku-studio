@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Jimaku - 자막 생성기",
   "description": "한국어 OTT 방송 음성을 녹음하여 다국어 및 동시 자막을 생성합니다",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "permissions": [
     "tabCapture",
     "activeTab",

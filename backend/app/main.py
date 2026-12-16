@@ -81,7 +81,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Jimaku Subtitle Pipeline",
     description="실시간 브라우저 오디오 캡처 + Whisper STT + TranslateGemma/Cloud Translation 번역 + OpenCode Go/Gemma 교정 파이프라인",
-    version="2.1.0",
+    version="2.1.1",
     lifespan=lifespan,
 )
 
