@@ -1,0 +1,13 @@
+# AI 자막 생성 장비에서만 명시적으로 설치합니다. 기본 패키지도 함께 설치합니다.
+-r requirements-core.txt
+faster-whisper>=1.1.0
+mlx-whisper>=0.4.3; platform_system == "Darwin" and platform_machine == "arm64"
+mlx-audio==0.6.10; platform_system == "Darwin" and platform_machine == "arm64" and python_version >= "3.11"
+
+# 오디오 전처리 (VAD + 보컬 분리)
+torch>=2.0.0
+torchaudio>=2.0.0
+soundfile>=0.12.0
+demucs>=4.0.0
+huggingface_hub>=0.20.0
+pyyaml>=6.0

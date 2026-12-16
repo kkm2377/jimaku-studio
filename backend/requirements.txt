@@ -1,0 +1,2 @@
+# 기본 설치는 클라우드 자막 생성에 필요한 패키지만 사용합니다.
+-r requirements-core.txt

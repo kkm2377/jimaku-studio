@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>영상 자막 스튜디오 · Jimaku</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+            --bg: light-dark(#f3f6f9, #101318);
+            --surface: light-dark(#fff, #191d24);
+            --soft: light-dark(#f6f8fb, #12161c);
+            --border: light-dark(#dbe2ec, #303745);
+            --field: light-dark(#b0bbcb, #576577);
+            --ink: light-dark(#141d2f, #f3f6fb);
+            --text-muted: light-dark(#55647a, #aab6c8);
+            --primary: light-dark(#2457e6, #92afff);
+            --on-primary: light-dark(#fff, #fff);
+            --on-tint: light-dark(#fff, #081737);
+            --tint: light-dark(#ecf2ff, #202d4c);
+            --ok-text: light-dark(#096a52, #7be5c7);
+            --err-text: light-dark(#ac223e, #ffabb8);
+            --warn-text: light-dark(#835000, #ffd083);
+            --info-text: light-dark(#204fc4, #b0c5ff);
+            --warn-bg: light-dark(#fff6e3, #352a1c);
+            --error-bg: light-dark(#fff0f2, #41232c);
+            --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        }
+
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        .file-input, .selected-file-info, .download-box { display: none; }
+        body, h1, h2, p, ol { margin: 0; }
+        body {
+            background: var(--bg);
+            color: var(--ink);
+            font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif;
+            letter-spacing: -.018em;
+            word-break: keep-all;
+            overflow-wrap: anywhere;
+        }
+        small, .form-note { font-size: 12px; font-weight: 450; color: var(--text-muted); }
+        button, input, textarea, select { font: inherit; letter-spacing: inherit; color: inherit; }
+        button, select, [role="button"], .switch { cursor: pointer; }
+        button {
+            background: transparent;
+            border: 0;
+            padding: 0;
+            font-weight: 600;
+            border-radius: 8px;
+        }
+        button, a, .dropzone-container, .slider, .slider::before, .form-input, select {
+            transition: color .16s, background-color .16s, border-color .16s, box-shadow .16s, transform .16s;
+        }
+        button:disabled, select:disabled { cursor: not-allowed; opacity: .62; }
+        button:not(:disabled):active, .btn-download:active { transform: translateY(1px); }
+        button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-visible,
+        select:focus-visible, textarea:focus-visible, summary:focus-visible, .switch input:focus-visible + .slider {
+            outline: 3px solid var(--primary); outline-offset: 3px;
+        }
+        svg { display: block; flex: none; }
+        .icon {
+            width: 19px; height: 19px;
+            fill: none; stroke: currentColor; stroke-width: 1.8;
+            stroke-linecap: round; stroke-linejoin: round;
+        }
+        .row { display: flex; align-items: center; gap: 9px; }
+        .spread { justify-content: space-between; }
+        .wrap { flex-wrap: wrap; }
+        .shell { max-width: 1232px; width: 94%; margin-inline: auto; }
+        header { background: var(--surface); border-bottom: 1px solid var(--border); }
+        header .shell { min-height: 68px; padding-block: 10px; }
+        .logo-icon { color: var(--on-primary); }
+        .brand .micro { font-size: 10px; padding-top: 4px; letter-spacing: .14em; }
+        .wordmark { letter-spacing: -.05em; font-weight: 780; font-size: 21px; }
+        h1 {
+            font-size: 16px; font-weight: 650; letter-spacing: -.035em;
+            padding-left: 16px; margin-left: 7px; border-left: 1px solid var(--border);
+        }
+        .status-item { color: var(--text-muted); font-size: 13px; font-weight: 550; margin-right: 10px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #15ad87; box-shadow: 0 0 0 4px #16b99019; }
+        .status-dot.pending { background: #8b94aa; box-shadow: none; }
+        .status-dot.offline { background: #ea5969; box-shadow: 0 0 0 4px #ea59691a; }
+        .theme-control { position: relative; }
+        .theme-control .icon { position: absolute; width: 16px; left: 10px; color: var(--text-muted); pointer-events: none; }
+        #theme { width: auto; font-size: 13px; padding: 5px 8px 5px 32px; min-height: 34px; background: var(--soft); border-color: var(--border); }
+        main {
+            display: grid;
+            grid-template-columns: minmax(0, 1.09fr) minmax(0, 1fr);
+            align-items: start;
+            gap: 22px;
+            padding: 24px 0 36px;
+        }
+        .stack { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 21px 24px;
+            min-width: 0;
+            box-shadow: 0 3px 8px #00000004, 0 12px 22px #0a244605;
+        }
+        .panel-title { font-size: 17px; font-weight: 700; letter-spacing: -.04em; }
+        .panel-title .icon { color: var(--primary); }
+        .micro {
+            font: 600 11px/1.4 var(--mono);
+            text-transform: uppercase;
+            letter-spacing: .09em;
+            color: var(--text-muted);
+        }
+        .section + .section { border-top: 1px solid var(--border); margin-top: 19px; padding-top: 17px; }
+        .section { display: grid; gap: 13px; grid-template-columns: minmax(0, 1fr); }
+        .dropzone-container, .selected-file-info {
+            border-radius: 13px;
+            background: var(--tint);
+            border: 1px dashed color-mix(in srgb, var(--primary) 60%, var(--border));
+        }
+        .dropzone-container { position: relative; isolation: isolate; overflow: hidden; padding: 22px 10px; text-align: center; }
+        .dropzone-container:hover, .dropzone-container.dragover {
+            background-color: color-mix(in srgb, var(--primary) 9%, var(--tint));
+            border-color: var(--primary);
+        }
+        .dropzone-container.dragover { box-shadow: inset 0 0 0 2px var(--primary); }
+        .signal {
+            position: absolute;
+            left: 0; right: 0; top: 50%; height: 110px; width: 100%;
+            transform: translateY(-50%); z-index: -1;
+            color: var(--primary);
+            pointer-events: none;
+        }
+        .upload-icon {
+            display: grid; place-items: center; width: 40px; height: 40px; margin: 0 auto 8px;
+            color: var(--primary); background: var(--surface); border-radius: 12px;
+            box-shadow: 0 3px 7px #1d43a021, inset 0 0 0 1px #6382ce23;
+            transition: transform .2s;
+        }
+        .upload-icon .icon { width: 23px; height: 23px; }
+        .dropzone-container:hover .upload-icon { transform: translateY(-3px); }
+        .dropzone-container strong { font-size: 16px; letter-spacing: -.035em; }
+        .dropzone-container b { color: var(--primary); }
+        .dropzone-container p { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+        .selected-file-info { border-style: solid; gap: 12px; align-items: center; padding: 20px 14px; }
+        .selected-file-info > .icon { color: var(--primary); width: 26px; height: 26px; }
+        .file-details { flex: 1; min-width: 0; }
+        #selected-file-name { font-weight: 650; }
+        #selected-file-size { font: 12px var(--mono); color: var(--text-muted); margin-top: 3px; }
+        .btn-remove-file { width: 36px; height: 36px; flex: none; display: grid; place-items: center; }
+        .btn-remove-file:hover { color: var(--err-text); background: var(--error-bg); }
+        .form-label { font-size: 13px; font-weight: 620; display: block; margin-bottom: 6px; }
+        .form-label small { margin-left: 4px; }
+        .form-input, select {
+            display: block; width: 100%; min-width: 0; min-height: 40px;
+            padding: 8px 11px; border: 1px solid var(--field);
+            border-radius: 9px; background: var(--soft);
+        }
+        select { text-overflow: ellipsis; }
+        textarea { resize: vertical; }
+        input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: .85; }
+        .form-input:hover, select:not(:disabled):hover { border-color: var(--primary); }
+        .form-input:focus, select:focus { background-color: var(--surface); }
+        #local-video-path-input { font-family: var(--mono); font-size: 13px; }
+        #path-options { margin-top: 7px; }
+        #local-path-status { margin-top: 5px; }
+        .language-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 12px; }
+        .language-row > * { min-width: 0; }
+        .language-row > .icon { margin-bottom: 10px; color: var(--text-muted); }
+        .dual-grid { display: grid; grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 6px; }
+        .switch-container { gap: 12px; font-size: 13px; font-weight: 600; }
+        .switch { position: relative; display: inline-block; flex: none; width: 38px; height: 23px; }
+        .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+        .slider { position: absolute; inset: 0; border-radius: 20px; background: #78859a; }
+        .slider::before {
+            position: absolute; content: ""; left: 3px; top: 3px; width: 17px; height: 17px;
+            border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #09152344;
+        }
+        .switch input:checked + .slider { background: var(--primary); }
+        .switch input:checked + .slider::before { transform: translateX(15px); background: var(--on-tint); }
+        .preset-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; }
+        .btn-preset, .btn-clear-log {
+            padding: 6px 12px; font-size: 13px; color: var(--text-muted);
+            background: var(--soft); border: 1px solid var(--border);
+        }
+        .btn-preset.save, .btn-preset:not(:disabled):hover, .btn-clear-log:not(:disabled):hover { color: var(--primary); background: var(--tint); }
+        .btn-preset.save:not(:disabled):hover { border-color: var(--primary); }
+        .btn-preset.delete:not(:disabled):hover { color: var(--err-text); background: var(--error-bg); }
+        .form-note.warn { color: var(--warn-text); }
+        #preset-sync-status { margin-top: 6px; }
+        #btn-retry-preset { margin-top: 5px; }
+        details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--info-text); padding-block: 3px; }
+        details > div { padding-top: 10px; }
+        .btn-submit {
+            font-size: 15px; font-weight: 700; min-height: 46px; padding: 10px 15px;
+            color: var(--on-primary); background: #2859eb; width: 100%; border-radius: 11px;
+            display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+        }
+        .btn-submit:disabled { background: var(--tint); color: var(--text-muted); opacity: 1; }
+        .btn-submit:not(:disabled):hover { box-shadow: 0 3px 13px #2457e643; transform: translateY(-1px); }
+        .btn-resume-session { word-break: keep-all; margin-top: 14px; }
+        #btn-start { margin-top: 18px; }
+        #btn-start:not(:has(.spinner))::before { content: ""; border: 6px solid transparent; border-right: 0; border-left: 9px solid currentColor; }
+        .spinner {
+            display: inline-block; border: 2px solid currentColor; border-right-color: transparent;
+            width: 15px; height: 15px; border-radius: 50%; animation: spin .8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .status-card {
+            background: radial-gradient(ellipse at 98% -25%, light-dark(#e2ebff, #26365c) 0%, transparent 58%), var(--surface);
+            scroll-margin-top: 16px;
+        }
+        .status-badge, .sub-chip {
+            font-size: 12px; font-weight: 650; padding: 4px 10px; border-radius: 7px;
+            background: var(--tint); color: var(--info-text);
+        }
+        .status-badge.done, .sub-chip.done { color: var(--ok-text); background: light-dark(#ddf7ef, #153530); }
+        .status-badge.error { color: var(--err-text); background: var(--error-bg); }
+        .sub-chip.error { color: var(--err-text); background: var(--error-bg); }
+        .sub-chip.pending { color: var(--text-muted); background: var(--soft); }
+        .status-badge.warn { color: var(--warn-text); background: var(--warn-bg); }
+        .readout { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; margin: 18px 0 13px; }
+        #session-title { font-size: 20px; font-weight: 720; line-height: 1.35; letter-spacing: -.045em; }
+        #progress-step-name { margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+        .reading { text-align: right; }
+        .reading small { display: block; }
+        #progress-percent { color: var(--primary); font: 600 clamp(28px, 3vw, 42px)/1.16 var(--mono); letter-spacing: -.08em; }
+        .progress-bar-wrapper { border-radius: 4px; height: 7px; background: var(--border); overflow: hidden; }
+        .progress-bar { height: 100%; border-radius: inherit; width: 0; background: var(--primary); transition: width .36s ease-out; }
+        .progress-bar.error { background: var(--err-text); }
+        .stages {
+            display: grid; grid-template-columns: repeat(5, 1fr); padding: 0; margin: 11px 0 0; list-style: none;
+            color: var(--text-muted); font-size: 12px; text-align: center;
+        }
+        .stages li { position: relative; padding: 10px 0 0; }
+        .stages li::before {
+            position: absolute; inset: 0 0 auto 0; height: 5px; content: "";
+            background: repeating-linear-gradient(90deg, var(--field) 0 1px, transparent 1px 10%);
+            opacity: .62;
+        }
+        .stages li:last-child::before { border-right: 1px solid var(--field); }
+        .stages li[aria-current] { color: var(--primary); font-weight: 700; }
+        .stages li[aria-current]::before { background: var(--primary); opacity: 1; border-radius: 2px; }
+        .detail-message, .upload-feedback, #placed-subtitles-banner {
+            margin-top: 13px; border-radius: 9px; background: var(--soft); color: var(--text-muted);
+            font-size: 13px; line-height: 1.55; padding: 10px 12px;
+        }
+        .detail-message:empty, .upload-feedback:empty { display: none; }
+        .detail-message.warn { color: var(--warn-text); background: var(--warn-bg); }
+        #generation-notice, .upload-feedback { margin-top: 0; }
+        .detail-message.error, .upload-feedback.error { color: var(--err-text); background: var(--error-bg); }
+        #placed-subtitles-banner { border: 1px solid var(--border); }
+        .subtitle-status-chips { margin-top: 14px; gap: 6px; flex-wrap: wrap; }
+        .download-box { flex-direction: column; border-top: 1px solid var(--border); padding-top: 15px; margin-top: 17px; gap: 10px; }
+        .download-group-title { font-size: 13px; font-weight: 650; }
+        .download-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+        .btn-download {
+            display: inline-flex; align-items: center; justify-content: center; padding: 9px 14px;
+            text-decoration: none; border-radius: 9px; background: var(--tint); color: var(--info-text);
+            font-weight: 650; font-size: 13px;
+        }
+        .btn-download::before { content: "↓"; margin-right: 7px; font: 700 17px var(--mono); }
+        .btn-download:hover { background: var(--primary); color: var(--on-tint); }
+        .config-card { margin-top: 12px; font-size: 13px; }
+        .config-item { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, 2.5fr); padding: 6px 0; gap: 10px; }
+        .config-label { color: var(--text-muted); }
+        .config-value { text-align: right; overflow-wrap: break-word; min-width: 0; }
+        .config-value { font-weight: 610; }
+        .modules {
+            display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; align-items: end;
+            margin-top: 10px; padding-top: 15px; border-top: 1px solid var(--border);
+        }
+        .modules .config-value { display: block; text-align: left; margin-top: 4px; }
+        .modules .config-value.enabled { color: var(--ok-text); }
+        .log-header { gap: 10px; margin-bottom: 13px; flex-wrap: wrap; }
+        .log-header .panel-title { font-size: 16px; }
+        #log-count { font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; color: var(--text-muted); background: var(--soft); }
+        #log-filter, .btn-clear-log { min-height: 34px; width: auto; font-size: 12px; padding: 5px 9px; }
+        .log-body {
+            background: #10151f; color: #c7d3ea; border: 1px solid #283245; border-radius: 11px;
+            height: clamp(130px, 17vh, 230px); overflow: auto; overscroll-behavior: contain;
+            padding: 13px; font: 12px/1.7 var(--mono); letter-spacing: 0;
+        }
+        .log-line { display: flex; gap: 11px; align-items: baseline; }
+        .log-line + .log-line { margin-top: 4px; }
+        .log-line .log-time { color: #99a9c3; flex: none; font-size: 11px; }
+        .log-line.info { color: #c2d5fc; }
+        .log-line.warn { color: #ffd481; }
+        .log-line.error { color: #ff9caf; }
+        .log-line.success { color: #76e7c7; }
+        /* 작은 노트북에서도 입력칸과 버튼의 조작 면적은 보존한다. */
+        @media (min-width: 876px) and (max-height: 845px) {
+            header .shell { min-height: 57px; }
+            main { padding-block: 15px; }
+            .stack { gap: 13px; }
+            .panel { padding-block: 16px; }
+            .section { gap: 10px; }
+            .section + .section { margin-top: 13px; padding-top: 13px; }
+            .dropzone-container { padding-block: 14px; }
+            .form-label { margin-bottom: 4px; }
+            #btn-start { margin-top: 12px; }
+            .readout { margin: 12px 0; }
+            .log-body { height: 125px; }
+        }
+        @media (max-width: 1110px) {
+            .signal { mask-image: linear-gradient(to right, black, transparent calc(50% - 94px), transparent calc(50% + 94px), black); }
+        }
+        @media (max-width: 1040px) {
+            .panel { padding: 15px; }
+            main { gap: 15px; }
+            .language-row { gap: 7px; }
+            .language-row select { padding-inline: 6px; }
+        }
+        @media (max-width: 875px) {
+            .shell { max-width: 660px; }
+            main { grid-template-columns: minmax(0, 1fr); }
+        }
+        @media (max-width: 605px) {
+            .brand .micro { display: none; }
+        }
+        @media (max-width: 540px) {
+            .shell { width: calc(100% - 24px); }
+            header .shell, .brand { flex-wrap: wrap; gap: 6px; }
+            .brand { gap: 8px; }
+            header .shell { justify-content: center; column-gap: 16px; }
+            h1 { padding: 0; margin: 0; border: none; font-size: 13px; color: var(--text-muted); }
+            .status-item { font-size: 12px; }
+            .panel { padding: 16px; border-radius: 14px; }
+            .switch-container small, .micro { display: none; }
+            .preset-controls { grid-template-columns: 1fr 1fr; }
+            #preset-select { grid-column: 1/-1; }
+            .btn-preset { min-height: 37px; }
+            .language-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+            .language-row > .icon { display: none; }
+            #target-dual-container { grid-column: 1/-1; }
+            .language-row:has(#target-dual-container[style*="block"]) > div:first-child { grid-column: 1/-1; }
+            .log-body { height: 185px; }
+            .readout { margin-top: 16px; }
+            #session-title { font-size: 17px; }
+            .stages { font-size: 11px; }
+            .modules { grid-template-columns: 1fr; gap: 8px; }
+            .modules > div { display: flex; gap: 10px; justify-content: space-between; }
+            .modules .config-value { margin: 0; text-align: right; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition: none !important; animation: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="shell row spread">
+            <div class="row brand">
+                <svg class="logo-icon" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+                    <rect width="32" height="32" rx="9" fill="#2859eb"/>
+                    <path d="M8.5 14v5M13.5 8v16M18.5 11v10M23.5 14v4" fill="none" stroke="white" stroke-width="2.8" stroke-linecap="round"/>
+                </svg>
+                <span class="wordmark">Jimaku</span>
+                <span class="micro">Studio</span>
+                <h1>영상 자막 만들기</h1>
+            </div>
+            <div class="row">
+                <div class="row status-item" role="status">
+                    <span class="status-dot pending" aria-hidden="true" id="server-status-dot"></span>
+                    <span id="server-status-text">서버 연결 확인 중</span>
+                </div>
+                <label class="row theme-control">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 6l-5 5M12 10l-6 6M12 14l-4 4"/></svg>
+                    <select id="theme" aria-label="화면 테마">
+                        <option value="auto">시스템</option>
+                        <option value="light">라이트</option>
+                        <option value="dark">다크</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+    </header>
+
+    <main class="shell">
+        <div class="stack">
+            <div class="panel" id="upload-panel">
+                <section class="section">
+                    <div class="row spread">
+                        <h2 class="row panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h13v14H3zM16 10l5-3v10l-5-3"/></svg>영상 가져오기</h2>
+                        <span id="source-mode" class="micro">Source</span>
+                    </div>
+                    <div id="generation-notice" class="detail-message warn" role="status" hidden></div>
+                    <div class="dropzone-container" id="dropzone" tabindex="0" role="button" aria-label="영상 파일 선택 또는 드래그 앤 드롭" aria-describedby="file-types">
+                        <svg class="signal" aria-hidden="true" viewBox="0 0 580 110" preserveAspectRatio="none">
+                            <defs>
+                                <linearGradient id="fade"><stop stop-color="currentColor" stop-opacity=".18"/><stop offset=".36" stop-color="currentColor" stop-opacity=".58"/><stop offset="1" stop-color="currentColor" stop-opacity=".06"/></linearGradient>
+                                <path id="waveform" fill="none" stroke="url(#fade)" stroke-linecap="round" stroke-width="2.6" d="M1 42v26M6 36v38M11 29v52M16 38v34M21 47v16M26 42v26M31 32v46M36 19v72M41 27v56M46 44v22M51 38v34M56 14v82M61 8v94M66 18v74M71 29v52M76 34v42M81 24v62M86 35v40M91 41v28M96 46v18M101 49v12M106 46v18M111 41v28M116 43v24M121 40v30M126 32v46M131 43v24M136 36v38M141 33v44M146 36v38M151 42v26M156 40v30M161 46v18M166 44v22M171 48v14M176 49v12M181 51v8"/>
+                            </defs>
+                            <use href="#waveform"/>
+                            <use href="#waveform" transform="translate(580 0) scale(-1 1)"/>
+                        </svg>
+                        <div class="upload-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg></div>
+                        <strong>영상을 끌어놓거나 <b>파일 선택</b></strong>
+                        <p id="file-types">MP4 · MKV · WebM · MOV · M4V &nbsp; / &nbsp; 최대 12GB</p>
+                    </div>
+                    <input type="file" id="file-input" class="file-input" accept="video/*,.mkv,.m4v" aria-label="영상 파일">
+                    <div class="selected-file-info" id="file-info-box" role="status">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 7h18M3 17h18M8 3v4m8-4v4M8 17v4m8-4v4M10 10l4 2-4 2z"/></svg>
+                        <div class="file-details">
+                            <div id="selected-file-name"></div>
+                            <div id="selected-file-size"></div>
+                        </div>
+                        <button class="btn-remove-file" id="btn-remove" title="파일 선택 해제" aria-label="선택한 파일 제거"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+                    </div>
+                    <div>
+                        <label class="form-label" for="local-video-path-input">로컬 경로 <small>파일 선택 시 자동 탐색 · 경로가 있으면 업로드 생략</small></label>
+                        <input type="text" id="local-video-path-input" class="form-input" spellcheck="false" autocomplete="off" aria-describedby="local-path-status" placeholder="/Users/…/Movies/video.mp4">
+                        <div id="local-path-status" class="form-note" role="status" style="display:none"></div>
+                        <select id="path-options" aria-label="같은 이름의 영상 중 원본 경로 선택" hidden></select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="title-input">자막 제목 <small>선택</small></label>
+                        <input type="text" id="title-input" class="form-input" placeholder="비워 두면 파일명을 사용합니다">
+                    </div>
+                </section>
+
+                <section class="section">
+                    <div class="row spread wrap">
+                        <h2 class="row panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 11h3m4 0h5M6 15h6m4 0h2"/></svg>자막 설정</h2>
+                        <div class="row switch-container">
+                            <label for="dual-subtitle-toggle">동시 자막 <small>두 언어를 두 줄로 표시</small></label>
+                            <label class="switch">
+                                <input type="checkbox" id="dual-subtitle-toggle" aria-label="동시 자막 켜기" aria-controls="target-single-container target-dual-container">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="language-row">
+                        <div>
+                            <label class="form-label" for="src-lang-select">영상 언어</label>
+                            <select id="src-lang-select"><option value="ko" selected>한국어</option><option value="en">영어</option><option value="ja">일본어</option><option value="zh">중국어</option><option value="auto">자동 감지</option></select>
+                        </div>
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+                        <div id="target-single-container">
+                            <label class="form-label" for="tgt-lang-select">번역할 언어</label>
+                            <select id="tgt-lang-select"><option value="ja" selected>일본어</option><option value="ko">한국어</option><option value="en">영어</option><option value="zh">중국어</option></select>
+                        </div>
+                        <div id="target-dual-container" style="display:none">
+                            <span class="form-label">자막 언어 두 가지</span>
+                            <div class="dual-grid">
+                                <select id="tgt-lang-dual-1" aria-label="번역 언어 1"><option value="ko" selected>한국어</option><option value="ja">일본어</option><option value="en">영어</option><option value="zh">중국어</option></select>
+                                <select id="tgt-lang-dual-2" aria-label="번역 언어 2"><option value="ko">한국어</option><option value="ja" selected>일본어</option><option value="en">영어</option><option value="zh">중국어</option></select>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="preset-select">작품 프리셋 <small>음성 인식 힌트와 라벨</small></label>
+                        <div class="preset-controls">
+                            <select id="preset-select" aria-describedby="preset-sync-status">
+                                <option value="">프리셋 없음 (힌트 없이 만들기)</option>
+                            </select>
+                            <button type="button" id="btn-save-preset" class="btn-preset save" title="현재 힌트와 라벨을 프리셋으로 저장">저장</button>
+                            <button type="button" id="btn-delete-preset" class="btn-preset delete" title="선택한 프리셋 삭제">삭제</button>
+                        </div>
+                        <div id="preset-sync-status" class="form-note" role="status">프리셋 확인 중</div>
+                        <button type="button" id="btn-retry-preset" class="btn-preset" hidden>서버 저장 다시 시도</button>
+                    </div>
+                    <details id="hint-editor">
+                        <summary>힌트와 라벨 편집 <small id="hint-summary">선택</small></summary>
+                        <div>
+                            <label for="context-input" class="form-label">음성 인식 힌트</label>
+                            <textarea id="context-input" class="form-input" rows="3" placeholder="프로그램 이름과 출연자, 자주 나오는 고유명사를 입력하세요"></textarea>
+                        </div>
+                        <div>
+                            <label class="form-label" for="labels-input">세션 분류 라벨</label>
+                            <input type="text" id="labels-input" class="form-input" placeholder="#예능 #시즌1">
+                        </div>
+                    </details>
+                </section>
+                <button class="btn-submit" id="btn-start" disabled>자막 만들기 시작</button>
+            </div>
+            <div class="upload-feedback" id="upload-feedback" role="status" aria-atomic="true" tabindex="-1" hidden></div>
+        </div>
+
+        <div class="stack">
+            <section class="panel status-card" id="status-panel" role="status" aria-live="polite" aria-atomic="false" tabindex="-1" aria-label="자막 만들기 진행 상황">
+                <div class="row spread">
+                    <h2 class="row panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 4-11 2 3h2"/></svg>작업 모니터</h2>
+                    <span class="status-badge" id="status-badge">대기 중</span>
+                </div>
+                <div class="readout">
+                    <div>
+                        <div id="session-title">새 자막 작업</div>
+                        <div id="progress-step-name">영상 파일을 선택하거나 경로를 입력하세요.</div>
+                    </div>
+                    <div class="reading"><small id="estimate" hidden>단계 기준</small><span id="progress-percent">0%</span></div>
+                </div>
+                <div class="progress-bar-wrapper" id="progress-track" role="progressbar" aria-label="자막 만들기 단계별 예상 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="progress-bar" id="progress-bar"></div>
+                </div>
+                <ol class="stages" aria-label="처리 단계">
+                    <li id="stage-input">접수</li>
+                    <li id="stage-audio">소리 추출</li>
+                    <li id="stage-stt">음성 인식</li>
+                    <li id="stage-translate">번역</li>
+                    <li id="stage-export">내보내기</li>
+                </ol>
+                <div class="detail-message" id="detail-message"></div>
+                <div class="subtitle-status-chips" id="subtitle-status-chips" style="display:none"></div>
+                <div id="placed-subtitles-banner" style="display:none"></div>
+                <div id="error-recovery-actions" style="display:none">
+                    <button type="button" class="btn-submit btn-resume-session" id="btn-resume-session" title="이미 끝난 단계는 그대로 두고 이어서 다시 시도합니다">이어서 다시 시도</button>
+                </div>
+                <div class="download-box" id="download-box">
+                    <div class="download-group-title" id="download-group-title">완성된 자막 파일</div>
+                    <div class="download-grid" id="download-grid"></div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="row spread">
+                    <h2 class="row panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10M9 4h4v4H9zM14 10h4v4h-4zM6 16h4v4H6z"/></svg>처리 설정</h2>
+                    <span class="form-note" id="config-origin">서버 설정</span>
+                </div>
+                <div class="config-card">
+                    <div class="config-item">
+                        <span class="config-label">음성 인식</span>
+                        <span class="config-value" id="cfg-stt-engine">-</span>
+                    </div>
+                    <div class="config-item">
+                        <span class="config-label">인식 모델</span>
+                        <span class="config-value" id="cfg-stt-model">-</span>
+                    </div>
+                    <div class="config-item">
+                        <span class="config-label">번역 엔진</span>
+                        <span class="config-value" id="cfg-trans-engine">-</span>
+                    </div>
+                    <div class="modules">
+                        <div>
+                            <span class="config-label">배경음 줄이기 <small>Demucs</small></span>
+                            <span class="config-value" id="cfg-demucs">-</span>
+                        </div>
+                        <div>
+                            <span class="config-label">무음 정리 <small>VAD</small></span>
+                            <span class="config-value" id="cfg-vad">-</span>
+                        </div>
+                        <div>
+                            <span class="config-label">자막 교정</span>
+                            <span class="config-value" id="cfg-review">-</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel" id="log-panel">
+                <div class="row spread log-header">
+                    <div class="row">
+                        <h2 class="row panel-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 6-6 6m9 0h7"/></svg>실시간 로그</h2>
+                        <span id="log-count" aria-label="표시 중인 로그 수">0</span>
+                    </div>
+                    <div class="row">
+                        <select id="log-filter" aria-label="로그 유형 필터">
+                            <option value="all">전체 로그</option>
+                            <option value="issues">경고 · 오류</option>
+                            <option value="success">성공</option>
+                        </select>
+                        <button class="btn-clear-log" id="btn-clear-log" type="button" title="서버 기록은 유지하고 이 화면에서만 지우기">지우기</button>
+                    </div>
+                </div>
+                <div class="log-body" id="log-body" tabindex="0" role="region" aria-label="실시간 동작 로그">
+                    <div class="log-line info"><span class="log-time">[대기]</span>작업이 시작되면 최근 로그가 표시됩니다.</div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+        const fileInfoBox = document.getElementById('file-info-box');
+        const selectedFileName = document.getElementById('selected-file-name');
+        const selectedFileSize = document.getElementById('selected-file-size');
+        const btnRemove = document.getElementById('btn-remove');
+        const btnStart = document.getElementById('btn-start');
+        const localVideoPathInput = document.getElementById('local-video-path-input');
+        const localPathStatus = document.getElementById('local-path-status');
+        const placedSubtitlesBanner = document.getElementById('placed-subtitles-banner');
+        const titleInput = document.getElementById('title-input');
+        const contextInput = document.getElementById('context-input');
+        const srcLangSelect = document.getElementById('src-lang-select');
+        const dualSubtitleToggle = document.getElementById('dual-subtitle-toggle');
+
+        const statusPanel = document.getElementById('status-panel');
+        const statusBadge = document.getElementById('status-badge');
+        const sessionTitle = document.getElementById('session-title');
+        const progressBar = document.getElementById('progress-bar');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressStepName = document.getElementById('progress-step-name');
+        const detailMessage = document.getElementById('detail-message');
+        const statusChipsEl = document.getElementById('subtitle-status-chips');
+        const errorRecoveryActions = document.getElementById('error-recovery-actions');
+        const btnResumeSession = document.getElementById('btn-resume-session');
+        const downloadBox = document.getElementById('download-box');
+        const downloadGroupTitle = document.getElementById('download-group-title');
+        const downloadGrid = document.getElementById('download-grid');
+
+        const LAST_VIDEO_SESSION_KEY = 'jimaku_video_last_session';
+        let selectedFile = null;
+        const uploadPanel = document.getElementById('upload-panel');
+        const uploadFeedback = document.getElementById('upload-feedback');
+        let currentPoll = null;
+        let jobBusy = false;
+        let sessionConfig = null;
+        let suggestedTitle = '';
+        let loadedConfig = null;
+        let activeSessionId = null;
+        let locateSeq = 0;
+        let locatePromise = null;
+
+        const themeSelect = document.getElementById('theme');
+        const pathOptions = document.getElementById('path-options');
+        const hintEditor = document.getElementById('hint-editor');
+
+        function useTheme(name) {
+            const value = ['light', 'dark'].includes(name) ? name : 'auto';
+            themeSelect.value = value;
+            document.documentElement.style.colorScheme = value === 'auto' ? 'light dark' : value;
+        }
+
+        themeSelect.addEventListener('change', () => {
+            useTheme(themeSelect.value);
+            try { localStorage.setItem('jimaku_studio_theme', themeSelect.value); } catch (_) {}
+        });
+
+        function isGenerationDisabled() {
+            return loadedConfig?.ai_enabled === false && loadedConfig.cloud_only === false;
+        }
+
+        function generationNotice() {
+            if (isGenerationDisabled()) {
+                return '이 서버는 AI 비활성 모드입니다. 새 영상 자막은 생성할 수 없지만 기존 작업과 프리셋은 확인할 수 있습니다.';
+            }
+            if (loadedConfig?.cloud_only === true && loadedConfig.allow_gcp_free_trial_speech === false) {
+                return '클라우드 음성 인식이 꺼져 있어 새 영상 자막을 생성할 수 없습니다. 기존 자막 번역은 사용할 수 있습니다.';
+            }
+            return '';
+        }
+
+        function updateStartButtonState() {
+            const hasLocalPath = Boolean(localVideoPathInput && localVideoPathInput.value.trim());
+            document.getElementById('source-mode').textContent = hasLocalPath
+                ? 'Local path' : (selectedFile ? 'File' : 'Source');
+            if (!activeSessionId && !jobBusy && statusPanel.style.display !== 'block') {
+                const source = hasLocalPath || selectedFile;
+                const heading = source ? '자막 설정 확인' : '새 자막 작업';
+                const note = hasLocalPath ? '영상 폴더에서 바로 처리합니다.'
+                    : selectedFile ? '파일을 선택했습니다. 언어와 프리셋을 확인하세요.'
+                    : '영상 파일을 선택하거나 경로를 입력하세요.';
+                if (sessionTitle.textContent !== heading) sessionTitle.textContent = heading;
+                if (progressStepName.textContent !== note) progressStepName.textContent = note;
+            }
+            const message = generationNotice();
+            const notice = document.getElementById('generation-notice');
+            if (notice.textContent !== message) notice.textContent = message;
+            notice.hidden = !message;
+            btnResumeSession.disabled = jobBusy || isGenerationDisabled();
+            btnResumeSession.title = isGenerationDisabled() ? message : '이미 끝난 단계는 그대로 두고 이어서 다시 시도합니다';
+            btnStart.disabled = jobBusy || Boolean(message) || !(selectedFile || hasLocalPath);
+        }
+
+        function setUploadFeedback(message, failed = false) {
+            uploadFeedback.classList.toggle('error', failed);
+            uploadFeedback.hidden = !message;
+            uploadFeedback.textContent = message;
+            if (message && failed) uploadFeedback.focus();
+        }
+
+        function setJobBusy(busy) {
+            jobBusy = busy;
+            // 포인터뿐 아니라 키보드 입력도 잠근다. 진행 안내는 잠금 영역 밖에 둔다.
+            uploadPanel.inert = busy;
+            uploadPanel.setAttribute('aria-busy', String(busy));
+            uploadPanel.style.opacity = '1';
+            uploadPanel.style.pointerEvents = busy ? 'none' : 'auto';
+            setUploadFeedback('');
+            updateStartButtonState();
+        }
+
+        function readOptions() {
+            // 조회만 시간 제한을 둔다. 접수·업로드·재시도는 자동 재전송하지 않는다.
+            const options = { cache: 'no-store' };
+            if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+                options.signal = AbortSignal.timeout(20000);
+            }
+            return options;
+        }
+
+        function suggestTitle(filename) {
+            if (!titleInput.value || titleInput.value === suggestedTitle) {
+                suggestedTitle = filename.replace(/\.[^.]+$/, '');
+                titleInput.value = suggestedTitle;
+            }
+        }
+
+        function setLocalPathStatus(text, tone = 'muted') {
+            if (!localPathStatus) return;
+            if (!text) {
+                localPathStatus.textContent = '';
+                localPathStatus.style.display = 'none';
+                return;
+            }
+            localPathStatus.textContent = text;
+            localPathStatus.style.display = 'block';
+            if (tone === 'ok') localPathStatus.style.color = 'var(--ok-text)';
+            else if (tone === 'warn') localPathStatus.style.color = 'var(--warn-text)';
+            else localPathStatus.style.color = 'var(--text-muted)';
+        }
+
+        // 후보는 선택 전까지 접수에 쓰지 않는다. 경로 직접 입력과 파일 변경이 항상 우선이다.
+        function showPathOptions(paths = []) {
+            pathOptions.innerHTML = '<option value="">원본 경로 선택 (선택하지 않으면 업로드)</option>';
+            pathOptions.hidden = !paths.length;
+            for (const path of paths) {
+                if (typeof path !== 'string' || !path) continue;
+                const option = document.createElement('option');
+                option.value = path;
+                option.textContent = path;
+                pathOptions.appendChild(option);
+            }
+        }
+
+        pathOptions.addEventListener('change', () => {
+            if (jobBusy || pathOptions.hidden) return;
+            if (!pathOptions.value) {
+                localVideoPathInput.value = '';
+                setLocalPathStatus('원본 경로를 선택하지 않아 파일을 업로드합니다.');
+                updateStartButtonState();
+                return;
+            }
+            localVideoPathInput.value = pathOptions.value;
+            setLocalPathStatus('선택한 경로에서 바로 처리하고 영상 폴더에 자막을 넣습니다.', 'ok');
+            updateStartButtonState();
+        });
+
+        async function autoLocateLocalPath(file) {
+            showPathOptions();
+            const seq = ++locateSeq;
+            setLocalPathStatus('로컬 원본 경로를 자동으로 찾는 중...', 'muted');
+            try {
+                const res = await fetch(
+                    `/api/video/locate?filename=${encodeURIComponent(file.name)}&size=${encodeURIComponent(file.size)}`,
+                    readOptions()
+                );
+                if (!res.ok) throw new Error('locate failed');
+                const data = await res.json();
+                if (seq !== locateSeq) return;
+                if (data.found && data.path) {
+                    if (localVideoPathInput) localVideoPathInput.value = data.path;
+                    setLocalPathStatus(
+                        '영상 경로를 찾았습니다. 업로드 없이 바로 처리하고 이 폴더에 자막을 넣습니다.',
+                        'ok'
+                    );
+                } else if (data.reason === 'ambiguous' && Array.isArray(data.candidates) && data.candidates.length > 1) {
+                    showPathOptions(data.candidates);
+                    setLocalPathStatus(
+                        `같은 이름과 크기의 파일이 ${data.candidates.length}개 있습니다. 원본 경로를 고르거나 직접 입력하세요.`,
+                        'warn'
+                    );
+                } else {
+                    setLocalPathStatus(
+                        '로컬 경로를 자동으로 찾지 못했습니다. 경로를 직접 붙여넣거나 업로드로 진행하세요.',
+                        'muted'
+                    );
+                }
+            } catch (_) {
+                if (seq === locateSeq) {
+                    setLocalPathStatus('로컬 경로 자동 탐색 실패 — 업로드로 진행됩니다.', 'muted');
+                }
+            } finally {
+                updateStartButtonState();
+            }
+        }
+
+        function renderPlacedSubtitlesBanner(data) {
+            if (!placedSubtitlesBanner) return;
+            placedSubtitlesBanner.innerHTML = '';
+            const placed = data && data.placed_subtitles ? data.placed_subtitles : null;
+            const entries = placed ? Object.entries(placed) : [];
+            if (entries.length > 0) {
+                placedSubtitlesBanner.style.background = 'hsla(160, 84%, 39%, 0.12)';
+                placedSubtitlesBanner.style.borderColor = 'hsla(160, 84%, 39%, 0.35)';
+                const titleEl = document.createElement('strong');
+                titleEl.textContent = `영상 폴더에 자막 ${entries.length}개를 넣었습니다: `;
+                const dirEl = document.createElement('span');
+                dirEl.textContent = data.placed_directory || '';
+                const filesEl = document.createElement('div');
+                filesEl.style.fontSize = '0.78rem';
+                filesEl.style.color = 'var(--text-muted)';
+                filesEl.style.marginTop = '4px';
+                filesEl.textContent = entries.map(([, fullPath]) => String(fullPath).split('/').pop()).join(', ');
+                placedSubtitlesBanner.appendChild(titleEl);
+                placedSubtitlesBanner.appendChild(dirEl);
+                placedSubtitlesBanner.appendChild(filesEl);
+                placedSubtitlesBanner.style.display = 'block';
+                return;
+            }
+            if (data && data.placement_error) {
+                placedSubtitlesBanner.style.background = 'hsla(38, 92%, 50%, 0.12)';
+                placedSubtitlesBanner.style.borderColor = 'hsla(38, 92%, 50%, 0.35)';
+                placedSubtitlesBanner.textContent = `영상 폴더에 자막을 넣지 못했습니다: ${data.placement_error}`;
+                placedSubtitlesBanner.style.display = 'block';
+                return;
+            }
+            placedSubtitlesBanner.style.display = 'none';
+        }
+
+        if (localVideoPathInput) {
+            localVideoPathInput.addEventListener('input', () => {
+                locateSeq++;
+                locatePromise = null;
+                showPathOptions();
+                setUploadFeedback('');
+                const val = localVideoPathInput.value.trim();
+                suggestTitle(val.split('/').pop() || selectedFile?.name || '');
+                if (val) {
+                    setLocalPathStatus('입력한 로컬 경로에서 업로드 없이 바로 처리 후 이 폴더에 자막을 자동 배치합니다.', 'ok');
+                } else {
+                    setLocalPathStatus('');
+                }
+                updateStartButtonState();
+            });
+        }
+
+        // 드래그앤드롭 이벤트 바인딩
+        dropzone.addEventListener('click', () => fileInput.click());
+
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('dragover');
+        });
+
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('dragover');
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleFileSelect(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (fileInput.files.length > 0) {
+                handleFileSelect(fileInput.files[0]);
+            }
+        });
+
+        btnRemove.addEventListener('click', () => {
+            selectedFile = null;
+            suggestTitle('');
+            fileInput.value = '';
+            showPathOptions();
+            setUploadFeedback('');
+            locateSeq++;
+            locatePromise = null;
+            if (localVideoPathInput) localVideoPathInput.value = '';
+            setLocalPathStatus('');
+            fileInfoBox.style.display = 'none';
+            dropzone.style.display = '';
+            dropzone.focus();
+            updateStartButtonState();
+        });
+
+        // 프리셋 & 라벨 관리
+        const presetSelect = document.getElementById('preset-select');
+        const btnSavePreset = document.getElementById('btn-save-preset');
+        const btnDeletePreset = document.getElementById('btn-delete-preset');
+        const presetSyncStatus = document.getElementById('preset-sync-status');
+        const labelsInput = document.getElementById('labels-input');
+        let availablePresets = [];
+
+        const btnRetryPreset = document.getElementById('btn-retry-preset');
+        const PRESETS_KEY = 'jimaku_hint_presets';
+        let presetsBusy = false;
+
+        function refreshHintSummary() {
+            const active = Boolean(contextInput.value.trim() || labelsInput.value.trim());
+            document.getElementById('hint-summary').textContent = active ? '입력됨' : '선택';
+        }
+
+        contextInput.addEventListener('input', refreshHintSummary);
+        labelsInput.addEventListener('input', refreshHintSummary);
+
+        function setPresetBusy(busy) {
+            presetsBusy = busy;
+            for (const control of [presetSelect, btnSavePreset, btnDeletePreset, btnRetryPreset]) {
+                control.disabled = busy;
+            }
+        }
+
+        function presetNotice(text, warn = false) {
+            presetSyncStatus.textContent = text;
+            presetSyncStatus.classList.toggle('warn', warn);
+            btnRetryPreset.hidden = !availablePresets.some(p => p._serverState === 'pending');
+        }
+
+        function cachePresets() {
+            try {
+                localStorage.setItem(PRESETS_KEY, JSON.stringify(availablePresets));
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        async function loadPresets() {
+            if (presetsBusy) return;
+            setPresetBusy(true);
+            presetNotice('프리셋 확인 중...');
+            let records = [];
+            let serverRead = false;
+            try {
+                const res = await fetch('/api/subtitles/presets', readOptions());
+                if (!res.ok) throw new Error(String(res.status));
+                const data = await res.json();
+                if (!Array.isArray(data)) throw new Error('프리셋 응답 형식 오류');
+                records = data.filter(p => typeof p?.name === 'string' && p.name);
+                serverRead = true;
+            } catch (e) {
+                console.warn('프리셋 조회 실패:', e);
+            }
+
+            // 서버에 저장하지 못한 변경(삭제 기록 포함)은 새로고침 후에도 수동 재시도한다.
+            let cacheRead = true;
+            try {
+                const local = JSON.parse(localStorage.getItem(PRESETS_KEY) || '[]');
+                if (!Array.isArray(local)) throw new Error('잘못된 프리셋 목록');
+                for (const item of local) {
+                    if (typeof item?.name !== 'string' || !item.name) continue;
+                    if (serverRead && item._serverState === 'saved') continue;
+                    const i = records.findIndex(p => p.name === item.name || (p.id && p.id === item.id));
+                    if (i < 0) records.push(item);
+                    else if (item._serverState === 'pending' && (item.updatedAt || 0) >= (records[i].updatedAt || 0)) {
+                        records[i] = item;
+                    }
+                }
+            } catch (_) {
+                cacheRead = false;
+            }
+
+            availablePresets = records;
+            renderPresetOptions();
+            setPresetBusy(false);
+            const count = records.filter(p => p.deletedAt == null && !isLegacyAutomaticTitlePreset(p)).length;
+            const notices = [];
+            if (!serverRead) notices.push('서버 조회 실패');
+            if (!cacheRead) notices.push('브라우저 저장소 확인 실패');
+            if (records.some(p => p._serverState === 'pending')) notices.push('서버에 저장하지 못한 변경이 있습니다');
+            presetNotice([`프리셋 ${count}개`, ...notices].join(' · '), notices.length > 0);
+        }
+
+        async function syncPresets() {
+            if (presetsBusy) return;
+            setPresetBusy(true);
+            const cached = cachePresets();
+            presetNotice('서버에 저장 중...');
+            try {
+                // 브라우저 전용 대기 표식은 기존 API에 보내지 않는다.
+                const records = availablePresets.map(({ _serverState, ...record }) => record);
+                const res = await fetch('/api/subtitles/presets', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(records),
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                if (data?.status !== 'saved') throw new Error('저장 응답 확인 불가');
+                availablePresets = records.map(p => ({ ...p, _serverState: 'saved' }));
+                const saved = cachePresets();
+                presetNotice(saved ? '프리셋 변경을 서버와 이 브라우저에 저장했습니다.'
+                    : '서버에 저장했습니다. 브라우저에는 저장하지 못했습니다.', !saved);
+            } catch (err) {
+                const message = cached ? '이 브라우저에만 저장했습니다.' : '이 창을 닫기 전에 다시 시도해 주세요.';
+                presetNotice(`서버 저장 확인 실패 (${err.message}). ${message}`, true);
+            } finally {
+                setPresetBusy(false);
+            }
+        }
+
+        btnRetryPreset.addEventListener('click', () => syncPresets());
+
+        function isLegacyAutomaticTitlePreset(preset) {
+            const name = String(preset?.name || '');
+            return (preset?.contextHint || preset?.context_hint) === `프로그램: ${name}`
+                && preset?.labels === `#${name.replace(/\s+/g, '_')}`;
+        }
+
+        function renderPresetOptions() {
+            if (!presetSelect) return;
+            const currentVal = presetSelect.value;
+            presetSelect.innerHTML = '<option value="">프리셋 없음 (힌트 없이 만들기)</option>';
+            for (const preset of availablePresets) {
+                if (preset.deletedAt != null || isLegacyAutomaticTitlePreset(preset)) continue;
+                const opt = document.createElement('option');
+                opt.value = preset.name;
+                const labelSnippet = preset.labels ? ` (${preset.labels})` : '';
+                opt.textContent = `${preset.name}${labelSnippet}`;
+                presetSelect.appendChild(opt);
+            }
+            if (currentVal) presetSelect.value = currentVal;
+        }
+
+        if (presetSelect) {
+            presetSelect.addEventListener('change', () => {
+                const selectedName = presetSelect.value;
+                if (!selectedName) {
+                    contextInput.value = '';
+                    if (labelsInput) labelsInput.value = '';
+                    refreshHintSummary();
+                    return;
+                }
+                const matched = availablePresets.find(p => p.name === selectedName);
+                if (matched) {
+                    contextInput.value = matched.contextHint || matched.context_hint || '';
+                    if (labelsInput) labelsInput.value = matched.labels || '';
+                    refreshHintSummary();
+                }
+            });
+        }
+
+        if (btnSavePreset) {
+            btnSavePreset.addEventListener('click', async () => {
+                if (presetsBusy) return;
+                const hintText = contextInput.value.trim();
+                const labelsText = labelsInput ? labelsInput.value.trim() : '';
+                if (!hintText && !labelsText) {
+                    hintEditor.open = true;
+                    presetNotice('저장할 힌트 내용이나 라벨을 입력해 주세요.', true);
+                    contextInput.focus();
+                    return;
+                }
+                const defaultName = presetSelect.value || titleInput.value || (selectedFile ? selectedFile.name.substring(0, selectedFile.name.lastIndexOf('.')) : '');
+                const presetName = prompt('저장할 프리셋 이름을 입력해 주세요 (예: 피의 게임 3, 환승연애 4):', defaultName);
+                if (!presetName || !presetName.trim()) return;
+
+                const name = presetName.trim();
+                const recordId = name.toLowerCase().replace(/\s+/g, '-');
+                const existingIdx = availablePresets.findIndex(p => p.name === name || p.id === recordId);
+                const newPreset = {
+                    id: availablePresets[existingIdx]?.id || recordId,
+                    _serverState: 'pending',
+                    name: name,
+                    contextHint: hintText,
+                    labels: labelsText,
+                    updatedAt: Date.now(),
+                    deletedAt: null,
+                };
+
+                if (existingIdx >= 0) {
+                    availablePresets[existingIdx] = newPreset;
+                } else {
+                    availablePresets.push(newPreset);
+                }
+
+                renderPresetOptions();
+                presetSelect.value = name;
+                await syncPresets();
+            });
+        }
+
+        if (btnDeletePreset) {
+            btnDeletePreset.addEventListener('click', async () => {
+                if (presetsBusy) return;
+                const selectedName = presetSelect.value;
+                if (!selectedName) {
+                    presetNotice('삭제할 프리셋을 먼저 선택해 주세요.', true);
+                    presetSelect.focus();
+                    return;
+                }
+                if (!confirm(`정말로 프리셋 "${selectedName}"을(를) 삭제하시겠습니까?`)) return;
+
+                const matched = availablePresets.find(p => p.name === selectedName);
+                if (!matched) return;
+                matched.deletedAt = matched.updatedAt = Date.now();
+                matched._serverState = 'pending';
+                contextInput.value = '';
+                if (labelsInput) labelsInput.value = '';
+                refreshHintSummary();
+                renderPresetOptions();
+                presetSelect.value = '';
+                await syncPresets();
+            });
+        }
+
+        function handleFileSelect(file) {
+            const supportedExtension = /\.(mp4|mkv|webm|mov|m4v)$/i.test(file.name);
+            if (!file.type.startsWith('video/') && !supportedExtension) {
+                fileInput.value = '';
+                setUploadFeedback('영상 파일만 올릴 수 있습니다. 다른 파일을 선택해 주세요.', true);
+                return;
+            }
+            if (file.size > 12 * 1024 * 1024 * 1024) {
+                fileInput.value = '';
+                setUploadFeedback('영상 파일은 12GB 이하여야 합니다. 다른 파일을 선택해 주세요.', true);
+                return;
+            }
+            setUploadFeedback('');
+            selectedFile = file;
+            selectedFileName.textContent = file.name;
+            selectedFileSize.textContent = (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+            if (localVideoPathInput) localVideoPathInput.value = '';
+            
+            // 사용자가 직접 입력한 제목은 유지한다.
+            suggestTitle(file.name);
+            selectedFileName.title = file.name;
+
+            dropzone.style.display = 'none';
+            fileInfoBox.style.display = 'flex';
+            btnRemove.focus();
+            updateStartButtonState();
+            locatePromise = autoLocateLocalPath(file);
+        }
+
+        // 내부 값(google_cloud_speech 등)을 사용자용 이름으로 바꾼다. 모르는 값은 그대로 보인다.
+        const STT_ENGINE_LABELS = {
+            'google_cloud_speech': 'Google 클라우드 음성 인식',
+            'mlx': '이 컴퓨터에서 인식 (Whisper MLX)',
+            'whisper_mlx': '이 컴퓨터에서 인식 (Whisper MLX)',
+            'whisper_local': '이 컴퓨터에서 인식 (Whisper)',
+            'local': '이 컴퓨터에서 인식'
+        };
+        const STT_MODEL_LABELS = { 'chirp_3': 'Chirp 3' };
+        function sttEngineLabel(value) { return STT_ENGINE_LABELS[value] || value || '-'; }
+        function sttModelLabel(value) { return STT_MODEL_LABELS[value] || value || '-'; }
+
+        function renderPipelineConfig(data) {
+            document.getElementById('config-origin').textContent = sessionConfig && Object.keys(sessionConfig).length
+                ? '현재 작업 기준' : '서버 설정';
+            document.getElementById('cfg-stt-engine').textContent = sttEngineLabel(data.stt_engine);
+            document.getElementById('cfg-stt-model').textContent = sttModelLabel(data.whisper_model_size);
+            const withModel = (name, model) => model ? `${name} (${model})` : name;
+            const transLabel = data.translation_engine === 'google_cloud_nmt'
+                ? withModel('구글 번역', data.google_cloud_translation_model === 'general/translation-llm'
+                    ? '고품질' : data.google_cloud_translation_model === 'general/nmt' ? '빠른 번역' : data.google_cloud_translation_model)
+                : data.translation_engine === 'opencode_go'
+                ? withModel('OpenCode Go', data.opencode_go_translation_model)
+                : data.translation_engine === 'ollama'
+                ? withModel('Ollama', data.ollama_translation_model)
+                : (data.translation_engine || '-');
+            document.getElementById('cfg-trans-engine').textContent = transLabel;
+            for (const key of ['demucs', 'vad', 'review']) {
+                document.getElementById('cfg-' + key).classList.toggle('enabled', Boolean(data[key + '_enabled']));
+            }
+            document.getElementById('cfg-demucs').textContent = data.demucs_enabled ? '사용' : '사용 안 함';
+            document.getElementById('cfg-vad').textContent = data.vad_enabled ? '사용' : '사용 안 함';
+            document.getElementById('cfg-review').textContent = data.review_enabled
+                ? (data.review_engine ? `사용 (${data.review_engine})` : '사용')
+                : '사용 안 함';
+        }
+
+        // 서버 환경 설정 가져오기
+        let configRetryTimer = null;
+        async function loadConfig() {
+            try {
+                const response = await fetch('/api/config', readOptions());
+                if (!response.ok) throw new Error(`설정 응답 오류 (${response.status})`);
+                loadedConfig = await response.json();
+                updateStartButtonState();
+                // 설정 조회가 세션 조회보다 늦게 끝나도 작업별 설정을 우선한다.
+                renderPipelineConfig({ ...loadedConfig, ...sessionConfig });
+                noteServerSuccess();
+            } catch (err) {
+                console.error('설정 정보를 가져오는데 실패했습니다:', err);
+                // 폴링할 작업이 없어도 연결 끊김을 알리고, 연결이 돌아올 때까지 조용히 다시 확인한다
+                setServerConnection(false);
+                if (!configRetryTimer) {
+                    configRetryTimer = setTimeout(() => {
+                        configRetryTimer = null;
+                        loadConfig();
+                    }, 5000);
+                }
+            }
+        }
+
+        // 동시 자막 토글 상태에 따른 드롭다운 노출 전환
+        const targetSingleContainer = document.getElementById('target-single-container');
+        const targetDualContainer = document.getElementById('target-dual-container');
+
+        dualSubtitleToggle.addEventListener('change', () => {
+            if (dualSubtitleToggle.checked) {
+                targetSingleContainer.style.display = 'none';
+                targetDualContainer.style.display = 'block';
+            } else {
+                targetSingleContainer.style.display = 'block';
+                targetDualContainer.style.display = 'none';
+            }
+        });
+
+        // 자막 생성 시작
+        btnStart.addEventListener('click', async () => {
+            if (jobBusy || generationNotice() || (!selectedFile && !localVideoPathInput.value.trim())) return;
+
+            let tgtLangs = '';
+            if (dualSubtitleToggle.checked) {
+                const lang1 = document.getElementById('tgt-lang-dual-1').value;
+                const lang2 = document.getElementById('tgt-lang-dual-2').value;
+                if (lang1 === lang2) {
+                    setUploadFeedback('동시 자막은 서로 다른 두 언어를 골라야 합니다.', true);
+                    return;
+                }
+                tgtLangs = `${lang1},${lang2}`;
+            } else {
+                tgtLangs = document.getElementById('tgt-lang-select').value;
+            }
+
+            if (!tgtLangs) {
+                setUploadFeedback('번역할 언어를 선택해 주세요.', true);
+                return;
+            }
+
+            // 원본 탐색을 기다리기 전에 잠가야 빠른 연타도 한 건만 접수된다.
+            const previousPoll = currentPoll;
+            stopPolling();
+            setJobBusy(true);
+            setUploadFeedback('영상과 처리 설정을 확인하고 있습니다.');
+            try {
+                if (locatePromise) await locatePromise;
+                if (generationNotice()) throw new Error(generationNotice());
+                const localPath = localVideoPathInput.value.trim();
+                let data;
+                if (localPath) {
+                    btnStart.innerHTML = '<span class="spinner"></span>경로 확인하고 시작하는 중...';
+                    const res = await fetch('/api/video/from-path', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            file_path: localPath,
+                            title: titleInput.value || null,
+                            context_hint: contextInput.value || null,
+                            labels: labelsInput ? labelsInput.value.trim() : '',
+                            src_lang: srcLangSelect.value,
+                            tgt_langs: tgtLangs,
+                            dual_subtitle: dualSubtitleToggle.checked,
+                        }),
+                    });
+                    const parsed = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(parsed?.detail || `경로로 시작하지 못했습니다 (${res.status})`);
+                    }
+                    data = parsed || {};
+                } else {
+                    const formData = new FormData();
+                    formData.append('file', selectedFile);
+                    formData.append('original_size', String(selectedFile.size));
+                    formData.append('title', titleInput.value);
+                    formData.append('context_hint', contextInput.value);
+                    formData.append('labels', labelsInput ? labelsInput.value.trim() : '');
+                    formData.append('src_lang', srcLangSelect.value);
+                    formData.append('tgt_langs', tgtLangs);
+                    formData.append('dual_subtitle', dualSubtitleToggle.checked);
+
+                    setUploadFeedback('영상 전송 중입니다. 접수가 끝날 때까지 이 창을 열어 두세요.');
+                    btnStart.innerHTML = '<span class="spinner"></span>업로드 중... 0%';
+                    data = await new Promise((resolve, reject) => {
+                        const xhr = new XMLHttpRequest();
+                        xhr.open('POST', '/api/video/upload');
+                        xhr.upload.onprogress = (ev) => {
+                            if (ev.lengthComputable && ev.total > 0) {
+                                const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+                                btnStart.innerHTML = `<span class="spinner"></span>업로드 중... ${pct}%`;
+                            }
+                        };
+                        xhr.onload = () => {
+                            let parsed = null;
+                            try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+                            if (xhr.status >= 200 && xhr.status < 300) {
+                                resolve(parsed || {});
+                            } else {
+                                reject(new Error(parsed?.detail || `업로드에 실패했습니다 (${xhr.status})`));
+                            }
+                        };
+                        xhr.onerror = () => reject(new Error('네트워크 오류입니다. 다시 접수하기 전에 보관함을 확인해 주세요.'));
+                        xhr.onabort = () => reject(new Error('전송이 중단되었습니다. 다시 접수하기 전에 보관함을 확인해 주세요.'));
+                        xhr.send(formData);
+                    });
+                }
+
+                if (typeof data?.session_id !== 'string' || !data.session_id.trim()) {
+                    throw new Error('작업 번호를 받지 못했습니다. 중복 접수되지 않도록 보관함을 먼저 확인해 주세요.');
+                }
+
+                // 이전 작업의 다운로드/배치 배너/로그를 깨끗하게 초기화합니다.
+                renderPlacedSubtitlesBanner(null);
+                downloadBox.style.display = 'none';
+                downloadGrid.innerHTML = '';
+                if (statusChipsEl) {
+                    statusChipsEl.style.display = 'none';
+                    statusChipsEl.innerHTML = '';
+                }
+                if (errorRecoveryActions) errorRecoveryActions.style.display = 'none';
+                if (progressBar) progressBar.classList.remove('error');
+                syncLogs(data.session_id, []);
+
+                statusBadge.className = 'status-badge';
+                statusBadge.textContent = '접수 완료';
+                detailMessage.removeAttribute('role');
+                detailMessage.className = 'detail-message';
+                detailMessage.textContent = '작업 상태를 확인하고 있습니다.';
+                setUploadFeedback('');
+                sessionConfig = null;
+                if (loadedConfig) renderPipelineConfig(loadedConfig);
+
+                // 상태 표시 카드 활성화
+                statusPanel.style.display = 'block';
+                revealStatusPanel();
+                sessionTitle.textContent = titleInput.value || (selectedFile ? selectedFile.name : (localPath.split('/').pop() || '로컬 영상'));
+                markStage('ready');
+                setProgressView(5, localPath ? '경로 확인 완료 · 작업 시작 중' : '업로드 완료 · 작업 시작 중');
+                
+                // 버튼 텍스트를 "자막 생성 진행 중..."으로 변경
+                btnStart.innerHTML = '<span class="spinner"></span>자막 만드는 중...';
+
+                statusPanel.focus({ preventScroll: true });
+
+                // 상태 폴링 시작
+                startPolling(data.session_id);
+            } catch (err) {
+                setJobBusy(false);
+                btnStart.innerHTML = '자막 만들기 시작';
+                btnStart.focus();
+                if (previousPoll) startPolling(previousPoll.sessionId);
+                const message = '자막 만들기 접수 확인 실패: ' + err.message;
+                setUploadFeedback(message, true);
+            }
+        });
+
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        // 현재 단계만 강조한다. 설정에 따라 생략된 단계가 완료된 것처럼 표시하지 않는다.
+        const stages = {
+            input: ['recording', 'ready', 'queued'],
+            audio: ['processing'],
+            stt: ['waiting_stt', 'stt_processing', 'waiting_ko_correction', 'reviewing_ko'],
+            translate: ['waiting_translation', 'translating', 'waiting_review', 'analyzing', 'reviewing'],
+            export: ['finalizing', 'done_ko_only', 'done'],
+        };
+
+        function markStage(status) {
+            for (const [id, statuses] of Object.entries(stages)) {
+                const step = document.getElementById('stage-' + id);
+                if (statuses.includes(status)) step.setAttribute('aria-current', 'step');
+                else step.removeAttribute('aria-current');
+            }
+        }
+
+        const logBody = document.getElementById('log-body');
+        const logCount = document.getElementById('log-count');
+        const logFilter = document.getElementById('log-filter');
+        let logRows = [];
+        let clearedRows = [];
+        let logSession = null;
+
+        function drawLogs(follow = true) {
+            const filter = logFilter.value;
+            const rows = logRows.slice(clearedRows.length).filter(row =>
+                filter === 'issues' ? ['warn', 'error'].includes(row.type) :
+                filter === 'success' ? row.type === 'success' : true);
+            logCount.textContent = String(rows.length);
+            logBody.innerHTML = '';
+            if (!rows.length) {
+                logBody.textContent = clearedRows.length === logRows.length
+                    ? '표시할 로그가 없습니다.' : '선택한 유형의 로그가 없습니다.';
+                return;
+            }
+            for (const item of rows) {
+                const line = document.createElement('div');
+                const time = document.createElement('span');
+                const text = document.createElement('span');
+                const type = ['success', 'warn', 'error'].includes(item.type) ? item.type : 'info';
+                line.className = 'log-line ' + type;
+                time.className = 'log-time';
+                time.textContent = item.time || '';
+                const prefix = type === 'warn' ? '경고 · ' : type === 'error' ? '오류 · ' : '';
+                text.textContent = prefix + (item.detail || '');
+                line.appendChild(time);
+                line.appendChild(text);
+                logBody.appendChild(line);
+            }
+            if (follow) logBody.scrollTop = logBody.scrollHeight;
+        }
+
+        function syncLogs(sessionId, rows) {
+            const switched = logSession !== sessionId;
+            if (switched) {
+                logSession = sessionId;
+                clearedRows = [];
+            } else if (JSON.stringify(rows) === JSON.stringify(logRows)) {
+                return;
+            }
+            // 서버는 최근 60건만 보낸다. 앞부분이 밀려나도 지웠던 항목은 다시 그리지 않는다.
+            const keys = rows.map(row => JSON.stringify(row));
+            while (clearedRows.length && !clearedRows.every((key, i) => key === keys[i])) {
+                clearedRows.shift();
+            }
+            logRows = rows;
+            const nearBottom = logBody.scrollHeight - logBody.scrollTop - logBody.clientHeight < 40;
+            const previousTop = logBody.scrollTop;
+            drawLogs(switched || nearBottom);
+            if (!switched && !nearBottom) logBody.scrollTop = previousTop;
+        }
+
+        logFilter.addEventListener('change', () => drawLogs());
+        document.getElementById('btn-clear-log').addEventListener('click', () => {
+            clearedRows = logRows.map(row => JSON.stringify(row));
+            drawLogs();
+        });
+
+        // 진행률 상태 매핑. ProcessingStatus 의 모든 값을 다룬다.
+        // analyzing 은 교정 단계의 문맥 분석이라 교정 구간(88~93%)에 둔다.
+        function mapStatusToProgress(status, detail) {
+            const steps = {
+                'recording': { percent: 5, name: '준비 중' },
+                'ready': { percent: 5, name: '시작을 기다리는 중' },
+                'queued': { percent: 5, name: '순서를 기다리는 중' },
+                'processing': { percent: 18, name: '영상에서 소리 추출 중' },
+                'waiting_stt': { percent: 32, name: '음성 인식 대기 중' },
+                'stt_processing': { percent: 40, name: '음성 인식 중' },
+                'waiting_ko_correction': { percent: 55, name: '한국어 교정 대기 중' },
+                'reviewing_ko': { percent: 62, name: '한국어 교정 중' },
+                'waiting_translation': { percent: 70, name: '번역 대기 중' },
+                'translating': { percent: 80, name: '번역 중' },
+                'waiting_review': { percent: 88, name: '일본어 교정 대기 중' },
+                'analyzing': { percent: 90, name: '문맥 분석 중' },
+                'reviewing': { percent: 93, name: '일본어 교정 중' },
+                'finalizing': { percent: 97, name: '마무리하는 중' },
+                'done_ko_only': { percent: 100, name: '한국어 자막만 완료' },
+                'done': { percent: 100, name: '작업 완료' }
+            };
+
+            const base = steps[status] || { percent: 10, name: '처리 중' };
+            const progress = { ...base };
+            if (status === 'processing' && String(detail || '').includes('추출 완료')) {
+                progress.percent = 30;
+            }
+            return progress;
+        }
+
+        // 중간에 멈춘 상태: 진행률 숫자를 보이지 않고 "중단됨" 만 알린다
+        const ABORTED_STATUSES = { 'error': '오류로 중단됨', 'canceled': '취소됨', 'incomplete': '중단됨' };
+
+        const STATUS_BADGE_LABELS = {
+            'recording': '준비 중',
+            'finalizing': '마무리 중',
+            'incomplete': '중단됨',
+            'ready': '시작 대기',
+            'processing': '소리 추출',
+            'queued': '순서 대기',
+            'waiting_stt': '음성 인식 대기',
+            'stt_processing': '음성 인식',
+            'waiting_ko_correction': '한국어 교정 대기',
+            'reviewing_ko': '한국어 교정',
+            'waiting_translation': '번역 대기',
+            'translating': '번역 중',
+            'waiting_review': '일본어 교정 대기',
+            'analyzing': '문맥 분석',
+            'reviewing': '일본어 교정',
+            'done_ko_only': '한국어만 완료',
+            'done': '완료',
+            'error': '오류',
+            'canceled': '취소됨',
+            'unknown': '상태 확인 필요'
+        };
+        const WARN_BADGE_STATUSES = new Set(['queued', 'incomplete', 'canceled', 'done_ko_only', 'unknown']);
+
+        // 진행 바와 숫자를 한곳에서 바꾼다. 값이 없으면(중단) 숫자를 감춘다.
+        function setProgressView(percent, stepName) {
+            const track = document.getElementById('progress-track');
+            document.getElementById('estimate').hidden = percent == null || percent >= 100;
+            if (percent == null) {
+                progressPercent.textContent = '';
+                if (track) {
+                    track.removeAttribute('aria-valuenow');
+                    track.setAttribute('aria-valuetext', stepName);
+                }
+            } else {
+                progressBar.style.width = percent + '%';
+                progressPercent.textContent = percent + '%';
+                if (track) {
+                    track.setAttribute('aria-valuenow', String(percent));
+                    track.removeAttribute('aria-valuetext');
+                }
+            }
+            progressStepName.textContent = stepName;
+        }
+
+        // 진행 카드를 화면에 보이게 한다. 움직임 줄이기 설정이면 부드러운 스크롤을 쓰지 않는다.
+        function revealStatusPanel() {
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            statusPanel.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
+        }
+
+        // 서버 연결 상태. 연속 실패가 기준 횟수에 이르면 머리말과 안내 문구를 바꾼다.
+        const POLL_FAILURE_LIMIT = 3;
+        let pollFailures = 0;
+        let serverOnline = null;
+        function setServerConnection(online) {
+            serverOnline = online;
+            const dot = document.getElementById('server-status-dot');
+            const text = document.getElementById('server-status-text');
+            if (dot) {
+                dot.classList.remove('pending');
+                dot.classList.toggle('offline', !online);
+            }
+            if (text) text.textContent = online ? '서버 연결됨' : '서버 연결 끊김';
+        }
+        function noteServerFailure() {
+            pollFailures += 1;
+            if (pollFailures !== POLL_FAILURE_LIMIT) return;
+            setServerConnection(false);
+            if (statusPanel.style.display === 'block') {
+                detailMessage.className = 'detail-message warn';
+                detailMessage.textContent = '서버에 연결할 수 없습니다. 서버가 다시 켜지면 자동으로 이어서 확인합니다.';
+            }
+        }
+        function noteServerSuccess() {
+            pollFailures = 0;
+            if (!serverOnline) setServerConnection(true);
+        }
+
+        // 언어 코드를 친숙한 한글 이름으로 변환
+        const langNamesKOR = {
+            "ko": "한국어",
+            "en": "영어",
+            "ja": "일본어",
+            "zh": "중국어",
+            "dual": "동시 자막"
+        };
+
+        // 자막 다운로드 버튼들을 동적으로 생성
+        function renderDownloadButtons(subtitles) {
+            downloadGrid.innerHTML = '';
+            
+            // 1. 원본 자막 단추 추가
+            if (subtitles.src && subtitles.src.exists) {
+                const srcName = langNamesKOR[subtitles.src.lang] || subtitles.src.lang.toUpperCase();
+                const btn = document.createElement('a');
+                btn.className = 'btn-download src';
+                btn.href = subtitles.src.url;
+                btn.target = '_blank';
+                btn.textContent = `${srcName} 원본 자막`;
+                downloadGrid.appendChild(btn);
+            }
+
+            // 2. 번역본 자막 단추 추가
+            if (Array.isArray(subtitles.translations)) {
+                subtitles.translations.forEach(trans => {
+                    if (trans.exists) {
+                        const tgtName = langNamesKOR[trans.lang] || trans.lang.toUpperCase();
+                        const btn = document.createElement('a');
+                        btn.className = 'btn-download trans';
+                        btn.href = trans.url;
+                        btn.target = '_blank';
+                        btn.textContent = `${tgtName} 번역 자막`;
+                        downloadGrid.appendChild(btn);
+                    }
+                });
+            }
+
+            // 3. 동시 자막 단추 추가
+            if (subtitles.dual && subtitles.dual.exists) {
+                const btn = document.createElement('a');
+                btn.className = 'btn-download dual';
+                btn.href = subtitles.dual.url;
+                btn.target = '_blank';
+                btn.textContent = '동시 자막 (두 언어 합본)';
+                downloadGrid.appendChild(btn);
+            }
+
+            if (downloadGrid.children.length > 0) {
+                downloadBox.style.display = 'flex';
+            } else {
+                downloadBox.style.display = 'none';
+            }
+        }
+
+        function computeSubtitleTracksProgress(subtitles, status) {
+            const tracks = [];
+            if (subtitles?.src) {
+                tracks.push({
+                    label: langNamesKOR[subtitles.src.lang] || String(subtitles.src.lang || '').toUpperCase(),
+                    exists: Boolean(subtitles.src.exists),
+                });
+            }
+            if (Array.isArray(subtitles?.translations)) {
+                for (const t of subtitles.translations) {
+                    tracks.push({
+                        label: langNamesKOR[t.lang] || String(t.lang || '').toUpperCase(),
+                        exists: Boolean(t.exists),
+                    });
+                }
+            }
+            if (subtitles?.dual?.exists || subtitles?.dual?.requested) {
+                tracks.push({
+                    label: '동시 자막',
+                    exists: Boolean(subtitles.dual.exists),
+                });
+            }
+            const completed = tracks.filter((t) => t.exists).length;
+            return { tracks, completed, total: tracks.length };
+        }
+
+        function renderSubtitleStatusChips(subtitles, status) {
+            if (!statusChipsEl) return { completed: 0, total: 0 };
+            const { tracks, completed, total } = computeSubtitleTracksProgress(subtitles, status);
+            if (!tracks.length) {
+                statusChipsEl.style.display = 'none';
+                statusChipsEl.innerHTML = '';
+                return { completed, total };
+            }
+            statusChipsEl.innerHTML = '';
+            for (const track of tracks) {
+                const chip = document.createElement('span');
+                const ended = Boolean(ABORTED_STATUSES[status]) || status === 'done' || status === 'done_ko_only';
+                const cls = track.exists ? 'done' : (ended ? 'error' : 'pending');
+                const icon = track.exists ? '✓' : (ended ? '✕' : '○');
+                const suffix = track.exists ? '완료' : (ended ? '미완성' : '대기');
+                chip.className = `sub-chip ${cls}`;
+                chip.textContent = `${icon} ${track.label} ${suffix}`;
+                statusChipsEl.appendChild(chip);
+            }
+            statusChipsEl.style.display = 'flex';
+            return { completed, total };
+        }
+
+        function stopPolling() {
+            if (currentPoll) clearTimeout(currentPoll.timer);
+            currentPoll = null;
+        }
+
+        function unlockFormWithNotice(message) {
+            setJobBusy(false);
+            activeSessionId = null;
+            btnStart.innerHTML = '자막 만들기 시작';
+            statusPanel.style.display = 'block';
+            statusBadge.className = 'status-badge warn';
+            statusBadge.textContent = '확인 필요';
+            errorRecoveryActions.style.display = 'none';
+            progressBar.style.width = '0%';
+            markStage(null);
+            setProgressView(null, '조회 종료');
+            detailMessage.removeAttribute('role');
+            detailMessage.className = 'detail-message warn';
+            detailMessage.textContent = message;
+        }
+
+        function startPolling(sessionId) {
+            stopPolling();
+            if (!sessionId) {
+                unlockFormWithNotice('작업 번호를 받지 못했습니다. 보관함에서 접수 여부를 확인해 주세요.');
+                return;
+            }
+            activeSessionId = sessionId;
+            try { localStorage.setItem(LAST_VIDEO_SESSION_KEY, sessionId); } catch (_) {}
+            // 같은 세션을 재시도할 때도 이전 응답을 구별하도록 매번 새 객체를 만든다.
+            const poll = { sessionId, timer: null };
+            currentPoll = poll;
+            let lastView = '';
+
+            const pollOnce = async () => {
+                if (currentPoll !== poll) return;
+                try {
+                    const response = await fetch(`/api/video/status/${encodeURIComponent(sessionId)}`, readOptions());
+                    if (currentPoll !== poll) return;
+                    if (response.status === 404) {
+                        stopPolling();
+                        sessionTitle.textContent = sessionId;
+                        try {
+                            if (localStorage.getItem(LAST_VIDEO_SESSION_KEY) === sessionId) {
+                                localStorage.removeItem(LAST_VIDEO_SESSION_KEY);
+                            }
+                        } catch (_) {}
+                        unlockFormWithNotice('서버에서 이 작업을 찾을 수 없습니다. 새로 시작해 주세요.');
+                        return;
+                    }
+                    if (!response.ok) {
+                        lastView = '';
+                        noteServerFailure();
+                        return;
+                    }
+
+                    const data = await response.json();
+                    if (currentPoll !== poll) return;
+                    if (!data?.status || (data.session_id && data.session_id !== sessionId)) {
+                        throw new Error('작업 상태 응답을 확인할 수 없습니다.');
+                    }
+                    const status = data.status;
+                    const detail = String(data.detail || '');
+                    const subtitles = data.subtitles || {};
+                    // 동일한 상태를 2초마다 화면 낭독기에 다시 알리지 않는다.
+                    const view = JSON.stringify([status, detail, data.title, subtitles, data.dual_subtitle,
+                        data.placed_directory, data.placed_subtitles, data.placement_error, data.pipeline_config, data.live_logs]);
+                    const sameView = lastView === view && serverOnline && !pollFailures;
+                    noteServerSuccess();
+                    if (sameView) return;
+
+                    if (statusPanel.style.display !== 'block') {
+                        // 복원된 작업: 카드가 처음 나타나는 때 한 번만 보이는 곳으로 옮긴다
+                        statusPanel.style.display = 'block';
+                        revealStatusPanel();
+                    }
+                    if (sessionTitle) sessionTitle.textContent = data.title || sessionId;
+
+                    statusBadge.textContent = STATUS_BADGE_LABELS[status] || status;
+                    statusBadge.className = 'status-badge';
+                    if (status === 'done') statusBadge.classList.add('done');
+                    if (status === 'error') statusBadge.classList.add('error');
+                    if (WARN_BADGE_STATUSES.has(status)) statusBadge.classList.add('warn');
+
+                    detailMessage.textContent = detail;
+                    detailMessage.className = 'detail-message';
+                    // 오류일 때만 alert 로 알린다. 평소 상태 문구는 진행 카드의 status 영역이 읽어 준다.
+                    if (status === 'error') {
+                        detailMessage.setAttribute('role', 'alert');
+                    } else {
+                        detailMessage.removeAttribute('role');
+                    }
+                    if (status === 'error') {
+                        detailMessage.classList.add('error');
+                    } else if (status === 'queued' || detail.includes('전환') || detail.includes('한도') || detail.includes('대기')) {
+                        detailMessage.classList.add('warn');
+                    }
+
+                    const trackSummary = renderSubtitleStatusChips({
+                        ...subtitles,
+                        dual: { ...subtitles.dual, requested: Boolean(data.dual_subtitle) },
+                    }, status);
+                    renderPlacedSubtitlesBanner(data);
+
+                    if (status === 'queued' && !data.pipeline_config) {
+                        sessionConfig = {};
+                        const sttEngineEl = document.getElementById('cfg-stt-engine');
+                        const sttModelEl = document.getElementById('cfg-stt-model');
+                        if (sttEngineEl) sttEngineEl.textContent = '순서를 기다리는 중...';
+                        if (sttModelEl) sttModelEl.textContent = '앞선 작업이 끝나길 기다립니다';
+                    } else {
+                        sessionConfig = data.pipeline_config || {};
+                        if (loadedConfig || Object.keys(sessionConfig).length) {
+                            renderPipelineConfig({ ...loadedConfig, ...sessionConfig });
+                        }
+                    }
+
+                    syncLogs(sessionId, Array.isArray(data.live_logs) ? data.live_logs.filter(Boolean) : []);
+
+                    // 프로그레스 바 갱신. 중단된 상태는 진행률 숫자를 만들지 않고, 완성된 트랙 비율만 막대로 보인다.
+                    markStage(status);
+                    const abortedLabel = ABORTED_STATUSES[status];
+                    if (abortedLabel) {
+                        const doneRatio = trackSummary.total > 0
+                            ? Math.round((trackSummary.completed / trackSummary.total) * 100)
+                            : 0;
+                        progressBar.style.width = doneRatio + '%';
+                        progressBar.classList.toggle('error', status === 'error');
+                        setProgressView(null, abortedLabel);
+                    } else {
+                        progressBar.classList.remove('error');
+                        const progress = mapStatusToProgress(status, detail);
+                        setProgressView(progress.percent, progress.name);
+                    }
+
+                    if (status === 'done' || status === 'done_ko_only' || abortedLabel) {
+                        downloadGroupTitle.textContent = status === 'done'
+                            ? '완성된 자막 파일' : '지금까지 완성된 자막 파일 (일부만 완료)';
+                        renderDownloadButtons(subtitles);
+                        errorRecoveryActions.style.display = status === 'error' ? 'block' : 'none';
+                        btnResumeSession.textContent = '이어서 다시 시도';
+                        stopPolling();
+                        setJobBusy(false);
+                        // 입력이 그대로 남아 있으므로 파일 선택 기능인 것처럼 표시하지 않는다.
+                        btnStart.innerHTML = '자막 만들기 시작';
+                    } else if (!jobBusy) {
+                        // 새로고침 후 진행 중인 세션을 복원할 때도 폼을 잠가 중복 접수를 막는다.
+                        setJobBusy(true);
+                        btnStart.innerHTML = '<span class="spinner"></span>자막 만드는 중...';
+                    }
+                    lastView = view;
+                } catch (err) {
+                    if (currentPoll !== poll) return;
+                    console.error('상태 확인 중 오류 발생:', err);
+                    lastView = '';
+                    noteServerFailure();
+                } finally {
+                    // 한 번에 하나만 조회한다. 완료·세션 교체 뒤에는 재예약하지 않는다.
+                    if (currentPoll === poll) poll.timer = setTimeout(pollOnce, 2000);
+                }
+            };
+
+            pollOnce();
+        }
+
+        if (btnResumeSession) {
+            btnResumeSession.addEventListener('click', async () => {
+                if (!activeSessionId || jobBusy || isGenerationDisabled()) return;
+                setJobBusy(true);
+                btnResumeSession.innerHTML = '<span class="spinner"></span>다시 시도하는 중...';
+                try {
+                    const res = await fetch('/api/recording/retry', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ session_id: activeSessionId }),
+                    });
+                    const payload = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(payload?.detail || `다시 시도하지 못했습니다 (${res.status})`);
+                    }
+                    if (errorRecoveryActions) errorRecoveryActions.style.display = 'none';
+                    progressBar.classList.remove('error');
+                    detailMessage.removeAttribute('role');
+                    detailMessage.className = 'detail-message warn';
+                    detailMessage.textContent = payload.message || '끝난 단계는 그대로 두고 이어서 다시 시도합니다...';
+                    statusBadge.className = 'status-badge';
+                    statusBadge.textContent = '다시 시도 중';
+                    markStage('ready');
+                    statusPanel.focus({ preventScroll: true });
+                    startPolling(activeSessionId);
+                } catch (err) {
+                    detailMessage.setAttribute('role', 'alert');
+                    detailMessage.className = 'detail-message error';
+                    detailMessage.textContent = '다시 시도하지 못했습니다: ' + err.message;
+                    setJobBusy(false);
+                    btnResumeSession.textContent = '이어서 다시 시도';
+                    btnResumeSession.focus();
+                }
+            });
+        }
+
+        // 페이지 로드 시 백엔드 설정, 프리셋 및 최근/지정 세션 상태 복원
+        window.addEventListener('DOMContentLoaded', () => {
+            try { useTheme(localStorage.getItem('jimaku_studio_theme')); } catch (_) {}
+            loadConfig();
+            loadPresets();
+            const params = new URLSearchParams(window.location.search);
+            const targetSession = (params.get('session') || '').trim()
+                || (() => { try { return localStorage.getItem(LAST_VIDEO_SESSION_KEY) || ''; } catch (_) { return ''; } })();
+            if (targetSession) {
+                startPolling(targetSession);
+            }
+        });
+    </script>
+</body>
+</html>

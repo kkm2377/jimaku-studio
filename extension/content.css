@@ -1,0 +1,12 @@
+/* Jimaku Content Script 스타일 - 최소한으로 유지 (자막은 Shadow DOM 내부에서 렌더링) */
+
+#jimaku-overlay {
+  all: initial;
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  justify-content: center !important;
+  pointer-events: none !important;
+}
