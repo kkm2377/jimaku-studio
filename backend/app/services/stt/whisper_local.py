@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class WhisperLocalEngine(STTEngine):
-    """faster-whisper 기반 로컬 STT 엔진 (Apple Silicon Metal 가속 지원)"""
+    """faster-whisper 기반 로컬 STT 엔진"""
 
     DEFAULT_MODEL = "large-v3-turbo"
     _KNOWN_MODELS = {"tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"}
@@ -38,7 +38,6 @@ class WhisperLocalEngine(STTEngine):
                 model_size = self.DEFAULT_MODEL
             logger.info(f"faster-whisper 모델 로딩: {model_size}")
             local_only = not settings.ai_model_downloads_enabled
-            # Apple Silicon: device="auto"로 Metal 가속 시도
             # CPU 전용: device="cpu", compute_type="int8"
             try:
                 self._model = WhisperModel(

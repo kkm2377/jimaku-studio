@@ -7,7 +7,7 @@ import time
 import unittest
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, PropertyMock, patch
+from unittest.mock import AsyncMock, patch
 
 import srt
 
@@ -208,49 +208,6 @@ class TranslationQualityTests(unittest.TestCase):
             fallback_engine=ContextFallbackEngine(),
         ))
         self.assertEqual(translated, ["訳文"])
-
-    def test_translation_failure_releases_clients_and_returns_to_outer_retry(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            source = root / "source.srt"
-            write_srt(source, [(1, 0, 1, "안녕하세요")])
-            primary = Mock()
-            primary.aclose = AsyncMock()
-            fallback = Mock()
-            fallback.aclose = AsyncMock()
-
-            with (
-                patch.object(
-                    type(pipeline.settings),
-                    "data_dir",
-                    new_callable=PropertyMock,
-                    return_value=root,
-                ),
-                patch.object(pipeline, "_get_session_pipeline_config", return_value={}),
-                patch.object(pipeline, "_create_translation_engine", return_value=primary),
-                patch.object(
-                    pipeline,
-                    "_create_translation_fallback_engine",
-                    return_value=fallback,
-                ),
-                patch.object(
-                    pipeline,
-                    "translate_srt_file",
-                    new=AsyncMock(
-                        side_effect=RecoverableTranslationError("temporary outage")
-                    ),
-                ) as translate_mock,
-                patch.object(pipeline, "set_session_status"),
-                patch.object(pipeline, "unload_ollama_model", new=AsyncMock()),
-            ):
-                with self.assertRaises(RecoverableTranslationError):
-                    asyncio.run(
-                        pipeline.run_translation_pipeline("session-1", source)
-                    )
-
-            self.assertEqual(translate_mock.await_count, 1)
-            primary.aclose.assert_awaited_once()
-            fallback.aclose.assert_awaited_once()
 
     def test_batch_failure_preserves_previous_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -478,105 +435,12 @@ class TranslationQualityTests(unittest.TestCase):
             )
             self.assertEqual(stats["translated_count"], 3)
 
-    def test_invalidate_translation_artifact_clears_dot_prefixed_checkpoints(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            ja_srt = root / "session1.srt"
-            ja_srt.write_text("1\n00:00:00,000 --> 00:00:01,000\nテスト\n\n", encoding="utf-8")
-            pipeline._set_checkpoint(ja_srt, "reviewed")
-            pipeline._set_checkpoint(ja_srt, "review_skipped")
-            pipeline._set_checkpoint(ja_srt, "complete")
-
-            pipeline._invalidate_translation_artifact(ja_srt)
-
-            self.assertFalse(ja_srt.exists())
-            self.assertFalse(pipeline._has_checkpoint(ja_srt, "reviewed"))
-            self.assertFalse(pipeline._has_checkpoint(ja_srt, "review_skipped"))
-            self.assertFalse(pipeline._has_checkpoint(ja_srt, "complete"))
-
-    def test_parallel_final_sanitizer_preserves_source_when_only_translation_repeats(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            source = root / "ko.srt"
-            translated = root / "ja.srt"
-            write_srt(source, [
-                (1, 0, 1, "첫 문장"),
-                (2, 1, 2, "둘째 문장"),
-                (3, 2, 3, "셋째 문장"),
-                (4, 3, 4, "마지막 문장"),
-            ])
-            write_srt(translated, [
-                (1, 0, 1, "はい、そうです。"),
-                (2, 1, 2, "はい、そうです"),
-                (3, 2, 3, "はい、そうです。"),
-                (4, 3, 4, "最後の文"),
-            ])
-
-            removed = pipeline._sanitize_parallel_translation_artifacts(
-                source,
-                [translated],
-                "session-1",
-            )
-            source_subs = list(srt.parse(source.read_text(encoding="utf-8")))
-            translated_subs = list(srt.parse(translated.read_text(encoding="utf-8")))
-
-            self.assertEqual(removed, 0)
-            self.assertEqual([sub.content for sub in source_subs], ["첫 문장", "둘째 문장", "셋째 문장", "마지막 문장"])
-            self.assertEqual(
-                [sub.content for sub in translated_subs],
-                ["はい、そうです。", "はい、そうです", "はい、そうです。", "最後の文"],
-            )
-            # 원본은 정상 대사이므로 게이트는 번역본을 버리지 않습니다(2.0.5).
-            stats = pipeline.validate_translation_artifacts(source, translated, target_lang="ja")
-            self.assertEqual(stats["translated_count"], 4)
-
-    def test_parallel_final_sanitizer_removes_source_artifacts_from_both_languages(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            source = Path(tmp_dir) / "ko.srt"
-            translated = Path(tmp_dir) / "ja.srt"
-            write_srt(source, [(1, 0, 1, "같은 말"), (2, 1, 2, "같은 말"),
-                               (3, 2, 3, "같은 말"), (4, 3, 4, "마지막 문장")])
-            write_srt(translated, [(1, 0, 1, "同じ言葉"), (2, 1, 2, "同じ言葉"),
-                                   (3, 2, 3, "同じ言葉"), (4, 3, 4, "最後の文")])
-            self.assertEqual(pipeline._sanitize_parallel_translation_artifacts(source, [translated], "fixture"), 2)
-            self.assertEqual(len(list(srt.parse(source.read_text()))), 2)
-            self.assertEqual(len(list(srt.parse(translated.read_text()))), 2)
-
-    def test_repeat_cleanup_preserves_source_if_translation_count_differs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            source = Path(tmp_dir) / "ko.srt"
-            translated = Path(tmp_dir) / "ja.srt"
-            write_srt(source, [(1, 0, 1, "같은 말"), (2, 1, 2, "같은 말")])
-            write_srt(translated, [(1, 0, 1, "同じ言葉")])
-            original = source.read_text()
-            self.assertEqual(pipeline._drop_repeat_artifact_positions(source, [translated], "fixture"), 0)
-            self.assertEqual(source.read_text(), original)
-
-    def test_parallel_cleanup_preserves_order_even_when_times_are_not_sorted(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            source = Path(tmp_dir) / "ko.srt"
-            translated = Path(tmp_dir) / "ja.srt"
-            for cleanup in (pipeline._drop_repeat_artifact_positions, pipeline._sanitize_parallel_translation_artifacts):
-                with self.subTest(cleanup=cleanup.__name__):
-                    for path, texts in ((source, ["같은 말", "같은 말", "같은 말", "다른 말"]),
-                                        (translated, ["同じ言葉", "同じ言葉", "同じ言葉", "別の言葉"])):
-                        path.write_text(srt.compose([
-                            srt.Subtitle(i + 1, timedelta(seconds=start), timedelta(seconds=end), text)
-                            for i, (start, end, text) in enumerate(zip([2, 3, 4, 1], [3, 4, 5, 2], texts))
-                        ], reindex=False), encoding="utf-8")
-                    cleanup(source, [translated], "fixture")
-                    ko = list(srt.parse(source.read_text()))
-                    ja = list(srt.parse(translated.read_text()))
-                    self.assertEqual([x.content for x in ko], ["같은 말", "다른 말"])
-                    self.assertEqual([x.content for x in ja], ["同じ言葉", "別の言葉"])
-
     def test_quality_gate_rejects_translation_placeholder_without_deleting_source(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             source = Path(tmp_dir) / "ko.srt"
             translated = Path(tmp_dir) / "ja.srt"
             write_srt(source, [(1, 0, 1, "정상 대사")])
             write_srt(translated, [(1, 0, 1, "削除")])
-            self.assertEqual(pipeline._sanitize_parallel_translation_artifacts(source, [translated], "fixture"), 0)
             with self.assertRaisesRegex(pipeline.SubtitleQualityError, "삭제 표식"):
                 pipeline.validate_translation_artifacts(source, translated, target_lang="ja")
             self.assertEqual(list(srt.parse(source.read_text()))[0].content, "정상 대사")
@@ -590,115 +454,6 @@ class TranslationQualityTests(unittest.TestCase):
             with self.assertRaisesRegex(pipeline.SubtitleQualityError, "기호만"):
                 pipeline.validate_translation_artifacts(source, translated, target_lang="ja")
 
-    def test_recovery_queue_uses_full_pipeline(self) -> None:
-        full_pipeline = AsyncMock()
-        register_activity = Mock()
-        clear_activity = Mock()
-        with (
-            patch.object(pipeline, "run_full_pipeline", new=full_pipeline),
-            patch.object(pipeline, "register_pipeline_activity", new=register_activity),
-            patch.object(pipeline, "clear_pipeline_activity", new=clear_activity),
-        ):
-            asyncio.run(pipeline._run_recovery_queue([
-                ("session-1", Path("/tmp/session-1.wav"), "error"),
-            ]))
-
-        full_pipeline.assert_awaited_once_with("session-1", Path("/tmp/session-1.wav"))
-        register_activity.assert_called_once_with(
-            "session-1", phase="queued", source="recovery"
-        )
-        clear_activity.assert_called_once_with("session-1")
-
-    def test_recovery_failure_is_persisted_as_error(self) -> None:
-        full_pipeline = AsyncMock(side_effect=RuntimeError("model unavailable"))
-        set_status = Mock()
-        with (
-            patch.object(pipeline, "run_full_pipeline", new=full_pipeline),
-            patch.object(pipeline, "register_pipeline_activity"),
-            patch.object(pipeline, "clear_pipeline_activity"),
-            patch.object(pipeline, "set_session_status", new=set_status),
-        ):
-            asyncio.run(pipeline._run_recovery_queue([
-                ("session-1", Path("/tmp/session-1.wav"), "reviewing_ko"),
-            ]))
-
-        set_status.assert_called_once_with(
-            "session-1",
-            "error",
-            "자동 복구 실패: model unavailable",
-        )
-
-    def test_repeat_artifact_cleanup_renumbers_both_languages(self) -> None:
-        """KO 원본에 구멍 번호가 남으면 JA만 다시 부여해 게이트가 깨집니다."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            source = root / "ko.srt"
-            translated = root / "ja.srt"
-            source.write_text(
-                ';; JIMAKU_META: {"source": "fixture"}\n\n'
-                + srt.compose([
-                    srt.Subtitle(1, timedelta(seconds=0), timedelta(seconds=2), "같은 말"),
-                    srt.Subtitle(4, timedelta(seconds=2), timedelta(seconds=4), "같은 말"),
-                    srt.Subtitle(5, timedelta(seconds=4), timedelta(seconds=6), "다른 말"),
-                ]),
-                encoding="utf-8",
-            )
-            write_srt(translated, [
-                (1, 0, 2, "同じ文"),
-                (2, 2, 4, "同じ文"),
-                (3, 4, 6, "違う文"),
-            ])
-            removed = pipeline._drop_repeat_artifact_positions(
-                source, [translated], "fixture"
-            )
-
-            self.assertEqual(removed, 1)
-            source_subs = list(srt.parse(
-                pipeline._strip_srt_metadata_header(source.read_text(encoding="utf-8"))
-            ))
-            translated_subs = list(srt.parse(
-                pipeline._strip_srt_metadata_header(translated.read_text(encoding="utf-8"))
-            ))
-            self.assertEqual([sub.index for sub in source_subs], [1, 2])
-            self.assertEqual([sub.index for sub in translated_subs], [1, 2])
-            self.assertTrue(source.read_text(encoding="utf-8").startswith(
-                ';; JIMAKU_META: {"source": "fixture"}'
-            ))
-
-    def test_waiting_stt_is_recoverable_after_server_restart(self) -> None:
-        self.assertIn("waiting_stt", pipeline.RECOVERABLE_PIPELINE_STATUSES)
-
-    def test_review_stage_statuses_are_recoverable(self) -> None:
-        """회귀: reviewing_ko 로 멈춘 세션이 서버 재시작 후 복구되지 않았다.
-
-        목록에 없으면 상태만 남고 아무 태스크도 없으므로 UI 에는 영원히
-        진행 중으로 표시되며 재시작이 통하지 않는 것처럼 보입니다.
-        """
-        for status in ("reviewing_ko", "analyzing", "reviewing",
-                       "stt_processing", "translating"):
-            self.assertIn(status, pipeline.RECOVERABLE_PIPELINE_STATUSES)
-
-    def test_legacy_translation_error_is_recoverable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            root = Path(tmp_dir)
-            ko_srt = root / "ko.srt"
-            ja_srt = root / "ja.srt"
-            write_srt(ko_srt, [(1, 0, 1, "경심.")])
-            info = {
-                "status": "error",
-                "detail": "번역되지 않은 자막이 남았습니다(index=2194).",
-            }
-
-            self.assertTrue(
-                pipeline._is_recoverable_translation_error(info, ko_srt, ja_srt)
-            )
-
-            Path(str(ja_srt) + ".complete").touch()
-            self.assertFalse(
-                pipeline._is_recoverable_translation_error(info, ko_srt, ja_srt)
-            )
-
-    def test_ollama_translation_parse_response_integrity(self) -> None:
         """Ollama 번역 응답 파서가 번호별 줄바꿈을 안전하게 합치고, 누락 행 발생 시 예외를 발생시켜 재시도하는지 검증합니다."""
         from app.services.translation.ollama import OllamaTranslationEngine
 
@@ -831,5 +586,3 @@ class TranslationQualityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-

@@ -1,4 +1,4 @@
-"""Ollama (Gemma 4 E4B) 번역 엔진 구현"""
+"""Ollama (TranslateGemma) 번역 엔진 구현"""
 
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ Translate the given {src_name} lines into natural, fluid {tgt_name} subtitles fo
 2. Avoid literal translation. Keep the translated text in a natural, colloquial spoken style.
 3. Keep the translation concise, as it is used for video subtitles.
 4. Output ONLY in the format "number|translated_text". Do not include any explanations, greetings, or block tags.
-5. The Japanese output must not contain Hangul. Transliterate Korean names, places, and unknown proper nouns into Katakana. Use neighboring lines to infer ambiguous short words.
-6. Do not replace general address terms like '오빠' (Oppa) with specific character names unless explicitly written. Translate '오빠' naturally as 'オッパ' or 'お兄さん'.
+5. Only when translating into Japanese, avoid Hangul. Transliterate Korean names, places, and unknown proper nouns into Katakana. Use neighboring lines to infer ambiguous short words.
+6. Only when translating into Japanese: do not replace general address terms like '오빠' (Oppa) with specific character names unless explicitly written. Translate '오빠' naturally as 'オッパ' or 'お兄さん'.
 7. A broadcast may include dialogue in other languages. Translate every line into {tgt_name} from its actual language; preserve lines already in {tgt_name}. Never omit foreign-language dialogue.
 """
 
@@ -53,7 +53,7 @@ def get_ollama_models_status(
     normalized_base_url = base_url.rstrip("/")
     timeout = httpx.Timeout(connect=2.0, read=float(timeout_seconds), write=5.0, pool=2.0)
     try:
-        with httpx.Client(timeout=timeout) as client:
+        with httpx.Client(trust_env=False, timeout=timeout) as client:
             response = client.get(f"{normalized_base_url}/api/tags")
             response.raise_for_status()
             payload = response.json()
@@ -90,12 +90,12 @@ def get_ollama_models_status(
 
 
 class OllamaTranslationEngine(TranslationEngine):
-    """Ollama 로 구동되는 로컬 Gemma 4 E4B 번역 엔진"""
+    """Ollama 로 구동되는 로컬 TranslateGemma 번역 엔진"""
 
     def __init__(
         self,
         base_url: str = "http://127.0.0.1:11434",
-        model: str = "gemma4:e4b",
+        model: str = "translategemma:12b",
         timeout_seconds: int = 240,
         src_lang: str = "ko",
         tgt_lang: str = "ja",
@@ -127,7 +127,7 @@ class OllamaTranslationEngine(TranslationEngine):
                 max_connections=10,
                 keepalive_expiry=60.0,
             )
-            self._client = httpx.AsyncClient(timeout=timeout, limits=limits)
+            self._client = httpx.AsyncClient(trust_env=False, timeout=timeout, limits=limits)
         return self._client
 
     async def aclose(self) -> None:

@@ -10,7 +10,7 @@ Thank you for your interest in contributing to **Jimaku Studio**!
    cd backend
    python3 -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements-core.txt pytest
+   pip install -r requirements-core.txt pytest pytest-asyncio
    ```
 3. Ensure **Node.js 20+** is installed for Chrome Extension tests.
 
@@ -29,7 +29,7 @@ cd extension && node --test
 ## Core Invariants to Preserve
 
 - **Subtitle count & timeline alignment:** Source (KO) and translated (JA) subtitle counts must stay aligned; translation and review stages must preserve original timestamps.
-- **No silent cloud billing:** Paid cloud engines (`google_cloud_nmt`, `google_cloud_speech`, `opencode_go`) must remain explicit opt-in defaults.
+- **No silent cloud billing:** Cloud engines (`google_cloud_nmt`, `google_cloud_speech`, OpenAI-compatible translation/review) must require explicit API mode.
 - **Non-destructive file handling:** Never delete or silently overwrite users' original video, audio, or existing subtitle files.
 - **Version consistency:** Whenever bumping the version, keep `VERSION`, `backend/app/main.py` (`app.version`), and `extension/manifest.json` (`version`) identical (`test_version_consistency.py` enforces this).
 - **Regression tests first:** Bug fixes should include a regression test locking in the failure condition.

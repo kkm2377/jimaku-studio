@@ -52,8 +52,6 @@ def _ensure_ffmpeg_available() -> None:
 class WhisperMLXEngine(STTEngine):
     """mlx-whisper 기반 Apple Silicon 최적화 STT 엔진"""
 
-    # 실제 제품 기본값입니다. ``docs/stt-model-benchmark-m5-24gb.md`` 에서
-    # M5 24GB 로도 large-v3 가 더 정확하지 않음을 확인해 turbo 로 확정했습니다.
     DEFAULT_MODEL = "large-v3-turbo"
 
     def __init__(self, model_size: str | None = None):
@@ -69,15 +67,6 @@ class WhisperMLXEngine(STTEngine):
             "large-v3": "mlx-community/whisper-large-v3-mlx",
             "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
         }
-
-        # 한국어 파인튜닝 turbo 계열(ghost613, batisay)은 매핑에서 제거했습니다.
-        # 읽기 음성 벤치마크 CER 는 excellent 였지만 실제 TV 방송에서 문장이
-        # 깨졌습니다. 예: 180초 클립에서 "현악기 소리에 여러 가지 소리
-        # 레이어드를 쌓으면 멋있을 수 있을 거라고 자신했거든요" 를
-        # "카능팅 버튼 호가지로 소리 레이얼드를 쌓으면 역할 수 있을 수
-        # facebook governo" 로 인식했습니다. 모델 가중치도 캐시에서 지웠습니다.
-        # 예전 세션 스냅샷에 이름이 남아 있어도 아래 fallback 으로 안전하게
-        # turbo 로 떨어집니다.
 
     def _get_model_path(self) -> str:
         """자동 다운로드 정책을 지키며 HuggingFace 모델 경로를 반환합니다."""

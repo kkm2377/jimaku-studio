@@ -3,6 +3,19 @@
 All notable changes to **Jimaku Studio** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [3.0.0] - 2026-12-17
+
+### Breaking Changes
+- The public app is file-first. Browser tab recording, service-specific streaming integrations, billing-console tools and Drive archives are removed.
+- Use the explicit local or API configuration mode. API chat translation/review does not supply audio timestamps. Legacy client settings and automation routes are not migrated.
+- The extension is an opt-in SRT viewer for the tab the user clicks. No persistent host access or browser-to-backend connection.
+- The default web listener is loopback; configure LAN access separately. Legacy login and screen-based launch wrappers are retired.
+- Keep [v2.1.1](https://github.com/kkm2377/jimaku-studio/releases/tag/v2.1.1) in its own checkout if legacy behavior is required. Keep existing subtitles and configuration backups.
+
+### Added
+- Two-task Web Studio: timed subtitles from media or timed SRT translation, with downloads and advanced controls.
+- OpenAI-compatible text translation/review with explicit provider/model settings, and separate Google Cloud speech and NMT selections.
+
 ## [2.1.1] - 2026-12-16
 
 ### Documentation & Onboarding

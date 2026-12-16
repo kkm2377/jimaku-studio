@@ -39,20 +39,3 @@ jimaku_read_env() {
   ' "$env_file" 2>/dev/null || true
 }
 
-# jimaku_lower <문자열> : 소문자로 바꿔 출력합니다.
-jimaku_lower() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
-}
-
-# jimaku_is_true <문자열> : 파이썬이 참으로 읽는 값이면 성공합니다.
-jimaku_is_true() {
-  case "$(jimaku_lower "$1")" in
-    1|true|t|yes|y|on) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-# jimaku_bool <문자열> : true 또는 false 로 정규화해 출력합니다.
-jimaku_bool() {
-  if jimaku_is_true "$1"; then printf 'true'; else printf 'false'; fi
-}

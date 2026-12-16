@@ -14,7 +14,9 @@ backend/.venv*/
 
 # 환경변수 (API 키 포함)
 .env
+.env.*
 !.env.example
+!.env.ai.example
 
 # Google Cloud / Gemini 서비스 계정 개인키 (저장소 외부 보관 필수)
 backend/key.json
@@ -26,42 +28,9 @@ backend/**/credentials*.json
 *service_account*.json
 *service-account*.json
 
-# 데이터 파일 (녹음/자막/토큰)
-backend/data/recordings/
-backend/data/recovery/
-backend/data/subtitles/
-backend/data/live_translations/
-backend/data/sessions.json
-backend/data/sessions.json.tmp
-backend/data/*.bak*
-backend/data/gdrive_token.json
-backend/data/gdrive_audio_token.json
-backend/data/gdrive_config.json
-backend/data/*service_account*.json
-backend/data/gemini_service_account.json
-backend/data/context_presets.json
-backend/data/.bin/
-backend/data/runtime/
-backend/data/logs/
-backend/data/subtitles_compare/
-backend/data/runtime_config.json
-backend/data/gcp_lifecycle.json
-backend/data/ocr_reports/
-backend/data/ocr_samples/
-backend/data/ocr_tracks/
-backend/data/ocr_tracks_ja/
-backend/data/stt_diagnostics/
-backend/data/cohere_runs/
-backend/data/cohere_runs_*/
-backend/data/experiments/
-backend/data/qwen3_asr_compare/
-backend/data/qwen3_asr_compare*/
-backend/data/voxtral_compare/
-backend/data/*.log
-backend/data/*.txt
-backend/data/*.wav
+# Local outputs, uploads, prior runs and logs
+backend/data/
 backend/models/
-backend/gdrive_list.txt
 backend/*.log
 backend/server.log.bak.*
 backend/server.pid

@@ -20,7 +20,7 @@ What you expected to happen.
 - OS & Architecture (e.g. macOS Apple Silicon M2, Linux x64):
 - Python version:
 - Chrome version:
-- Mode (`local MLX + Ollama` / `cloud_only` / `AI disabled Lite`):
+- Mode (`local` / `api`; STT and translation engines):
 - Jimaku Studio version:
 
 ## Logs / Screenshots

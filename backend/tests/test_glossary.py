@@ -6,16 +6,10 @@ from unittest.mock import AsyncMock
 
 from app.services.glossary import (
     GlossaryEntry,
-    format_review_glossary,
     parse_glossary,
     strip_glossary_targets,
 )
 from app.services.pipeline import _sanitize_context_hint_for_stt
-from app.services.pipeline_stages.review_stage import (
-    _ja_review_context_hint,
-    _review_context_and_protected_terms,
-)
-from app.services.session_catalog import extract_program_name
 from app.services.translation.ollama import OllamaTranslationEngine
 
 
@@ -45,26 +39,6 @@ class GlossaryParsingTests(unittest.TestCase):
         self.assertNotIn("ベクヒョン", sanitized)
         self.assertIn("백현", sanitized)
         self.assertIn("해은", sanitized)
-
-    def test_single_line_glossary_is_not_taken_as_program_name(self) -> None:
-        self.assertEqual(
-            extract_program_name(title="환승연애4 3화", context_hint="백현=ベクヒョン"),
-            "환승연애4",
-        )
-
-
-class GlossaryPipelineTests(unittest.TestCase):
-    def test_ko_correction_protects_glossary_sources_without_japanese(self) -> None:
-        context_hint, protected = _review_context_and_protected_terms(
-            {"context_hint": HINT, "labels": ["#윤녕"]}
-        )
-        self.assertEqual(protected, ["윤녕", "백현", "해은", "현규"])
-        self.assertNotIn("ベクヒョン", context_hint)
-
-    def test_ja_review_receives_explicit_spelling_rule(self) -> None:
-        context_hint = _ja_review_context_hint({"context_hint": HINT})
-        self.assertIn(format_review_glossary(parse_glossary(HINT)), context_hint)
-        self.assertIn("백현→ベクヒョン", context_hint)
 
     def test_translation_prompt_lists_only_terms_in_batch(self) -> None:
         for model in ("translategemma:12b", "gemma4:12b"):

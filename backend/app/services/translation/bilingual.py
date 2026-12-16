@@ -141,7 +141,7 @@ def compose_clean_srt(subtitles: list[srt.Subtitle]) -> str:
     ]
     if not normalized:
         raise ValueError("출력할 자막 데이터가 비어 있습니다.")
-    content = srt.compose(normalized).lstrip("\ufeff\r\n ")
+    content = srt.compose(normalized, reindex=False).lstrip("\ufeff\r\n ")
     if not content.startswith("1\n"):
         raise ValueError("SRT 출력이 첫 번째 cue로 시작하지 않습니다.")
     return content
@@ -285,7 +285,7 @@ def create_bilingual_srt(ko_path: Path, ja_path: Path, output_path: Path) -> Pat
             end=ko_sub.end,
             content=f"{wrap_japanese(ja_sub.content)}\n{_single_line(ko_sub.content)}",
         ))
-    atomic_write_text(output_path, srt.compose(merged))
+    atomic_write_text(output_path, srt.compose(merged, reindex=False))
     return output_path
 
 

@@ -46,22 +46,6 @@ HALLUCINATION_PATTERNS = {
     # NOTE: "감사합니다", "ありがとうございました", "お願いします", "いいね"는
     # 실제 대화에도 흔합니다. 상시 제거 목록에 두면 드라마의 마무리 인사가
     # 통째로 사라지므로, 인트로/엔딩 문맥 필터에서만 판단합니다.
-    # 한국어 방송사/플랫폼명 (음악 구간에서 반복 출력)
-    "MBC",
-    "KBS",
-    "SBS",
-    "tvN",
-    "JTBC",
-    "EBS",
-    "OCN",
-    "채널A",
-    "TV조선",
-    "쿠팡플레이",
-    "넷플릭스",
-    "티빙",
-    "웨이브",
-    "왓챠",
-    "디즈니플러스",
     # 한국어 음악 구간 hallucination
     "시청해 주셔서 감사합니다",
     "시청해주셔서 감사합니다",
@@ -109,16 +93,6 @@ LONG_SINGLE_CHAR_REPETITION_PATTERN = re.compile(r"^(.)\1{7,}$", re.DOTALL)
 # 정규식 패턴: 음절/단어 단위 루프 환각 (1~6글자 토큰이 10회 이상 연속 반복)
 LOOP_HALLUCINATION_PATTERN = re.compile(r"(.{1,6}?)\1{9,}", re.DOTALL)
 
-# 쇼 타이틀 계열 hallucination (단독/크레딧형)
-SHOW_TITLE_ONLY_PATTERN = re.compile(
-    r"^(?:환승연애\s*4|乗り換え恋愛\s*4|transit\s*love\s*4)[\s!！?？.,、。~～\-]*$",
-    re.IGNORECASE,
-)
-SHOW_TITLE_CREDIT_PATTERN = re.compile(
-    r"(?:환승연애\s*4|乗り換え恋愛\s*4).{0,16}(?:출연진|キャスト|字幕|제공|提供)",
-    re.IGNORECASE,
-)
-
 # Whisper가 무음·음악 구간에서 일본어/한국어 자막 제작 크레딧을 발화처럼 반복 생성하는
 # 대표 패턴입니다. 실제 발화가 아닌 자막 메타 문구만 상시 제거합니다.
 UNAMBIGUOUS_CREDIT_HALLUCINATION_PATTERN = re.compile(
@@ -160,12 +134,6 @@ def _is_hallucination_text(text: str) -> bool:
         return True
 
     if any(pattern in compact for pattern in HALLUCINATION_SUBSTRING_PATTERNS_COMPACT):
-        return True
-
-    if SHOW_TITLE_ONLY_PATTERN.match(text):
-        return True
-
-    if SHOW_TITLE_CREDIT_PATTERN.search(text):
         return True
 
     if UNAMBIGUOUS_CREDIT_HALLUCINATION_PATTERN.match(text):
@@ -218,126 +186,6 @@ def is_physically_impossible_speech(text: str, duration_sec: float) -> bool:
     if duration_sec <= 1.0 and length >= 120:
         return True
     return False
-
-
-def is_obvious_junk_subtitle_text(text: str, duration_sec: float = 0.0) -> bool:
-    """VAD 등 상위 단계에서도 재사용 가능한 명백한 정크 판별."""
-    stripped = (text or "").strip()
-    if not stripped:
-        return True
-    if SYMBOL_ONLY_PATTERN.match(stripped):
-        return True
-    if _is_long_single_char_repetition(stripped):
-        return True
-    if is_syllable_loop_hallucination_text(stripped):
-        return True
-    if duration_sec > 0 and is_physically_impossible_speech(stripped, duration_sec):
-        return True
-    return False
-
-
-def filter_intro_ghost_subtitles(
-    subtitles: list[srt.Subtitle],
-    intro_window_seconds: float = 90.0,
-    isolated_gap_seconds: float = 12.0,
-    duplicate_threshold: int = 3,
-) -> list[srt.Subtitle]:
-    """초반 무음·로고 구간의 신뢰하기 어려운 유령 자막을 보수적으로 제거합니다.
-
-    초반 보호 구간에서 알려진 STT 환각, 짧은 간격으로 반복되는 동일 문구
-    블록 전체, 양옆 대사와 멀리 떨어진 한 줄을 제거합니다. 실제 대사가 여러 줄로
-    이어지는 구간과 보호 구간 이후 자막은 그대로 유지합니다.
-    """
-    if not subtitles or intro_window_seconds <= 0:
-        return subtitles
-
-    intro_limit = float(intro_window_seconds)
-    isolation_limit = max(0.0, float(isolated_gap_seconds))
-    positions_to_remove: set[int] = set()
-    removed_reasons: dict[str, int] = {}
-
-    def mark_positions(positions: set[int], reason: str) -> None:
-        new_positions = positions - positions_to_remove
-        if not new_positions:
-            return
-        positions_to_remove.update(new_positions)
-        removed_reasons[reason] = removed_reasons.get(reason, 0) + len(new_positions)
-
-    known_hallucinations = {
-        index
-        for index, sub in enumerate(subtitles)
-        if sub.start.total_seconds() <= intro_limit
-        and _is_hallucination_text(sub.content.strip())
-    }
-    mark_positions(known_hallucinations, "known_hallucination")
-
-    for run in find_consecutive_duplicate_run_positions(
-        subtitles,
-        threshold=duplicate_threshold,
-    ):
-        first_position = min(run)
-        if subtitles[first_position].start.total_seconds() <= intro_limit:
-            mark_positions(run, "repeated_block")
-
-    remaining_positions = [
-        index
-        for index in range(len(subtitles))
-        if index not in positions_to_remove
-    ]
-    isolated_positions: set[int] = set()
-    for candidate_index, position in enumerate(remaining_positions):
-        sub = subtitles[position]
-        if sub.start.total_seconds() > intro_limit:
-            continue
-
-        previous_gap = float("inf")
-        if candidate_index > 0:
-            previous_sub = subtitles[remaining_positions[candidate_index - 1]]
-            previous_gap = max(
-                0.0,
-                (sub.start - previous_sub.end).total_seconds(),
-            )
-
-        next_gap = float("inf")
-        if candidate_index + 1 < len(remaining_positions):
-            next_sub = subtitles[remaining_positions[candidate_index + 1]]
-            next_gap = max(
-                0.0,
-                (next_sub.start - sub.end).total_seconds(),
-            )
-
-        if previous_gap > isolation_limit and next_gap > isolation_limit:
-            isolated_positions.add(position)
-
-    mark_positions(isolated_positions, "isolated_intro_line")
-
-    if not positions_to_remove:
-        return subtitles
-
-    kept_subtitles = [
-        sub
-        for position, sub in enumerate(subtitles)
-        if position not in positions_to_remove
-    ]
-    result = [
-        srt.Subtitle(
-            index=new_index,
-            start=sub.start,
-            end=sub.end,
-            content=sub.content,
-        )
-        for new_index, sub in enumerate(kept_subtitles, 1)
-    ]
-    logger.info(
-        "[초반 보호] 유령 자막 제거: %d/%d개 (%s)",
-        len(positions_to_remove),
-        len(subtitles),
-        ", ".join(
-            f"{reason}={count}"
-            for reason, count in sorted(removed_reasons.items())
-        ),
-    )
-    return result
 
 
 def filter_junk_subtitles(

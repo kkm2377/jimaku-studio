@@ -1,31 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Jimaku - 자막 생성기",
-  "description": "한국어 OTT 방송 음성을 녹음하여 다국어 및 동시 자막을 생성합니다",
-  "version": "2.1.1",
-  "permissions": [
-    "tabCapture",
-    "activeTab",
-    "tabs",
-    "offscreen",
-    "storage",
-    "alarms",
-    "scripting",
-    "notifications"
-  ],
-  "host_permissions": [
-    "http://localhost:8000/*",
-    "http://jimaku.local:8000/*",
-    "https://drive.google.com/*",
-    "https://drive.usercontent.google.com/*",
-
-    "https://www.googleapis.com/*",
-    "<all_urls>"
-  ],
-  "background": {
-    "service_worker": "background.js"
-  },
+  "minimum_chrome_version": "106",
+  "name": "Jimaku Studio · SRT",
+  "description": "현재 탭의 HTML 동영상에 직접 선택한 SRT 자막을 표시하고 싱크를 조절합니다.",
+  "version": "3.0.0",
+  "permissions": ["activeTab", "scripting", "storage"],
   "action": {
+    "default_title": "Jimaku Studio · SRT 자막",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -33,49 +14,6 @@
       "128": "icons/icon128.png"
     }
   },
-  "commands": {
-    "subtitle-offset-forward": {
-      "suggested_key": { "default": "Alt+Shift+Right" },
-      "description": "자막 0.5초 앞당기기 (자막이 늦을 때)"
-    },
-    "subtitle-offset-back": {
-      "suggested_key": { "default": "Alt+Shift+Left" },
-      "description": "자막 0.5초 늦추기 (자막이 빠를 때)"
-    },
-    "subtitle-offset-reset": {
-      "suggested_key": { "default": "Alt+Shift+0" },
-      "description": "자막 싱크 조절값 초기화"
-    },
-    "subtitle-toggle-visibility": {
-      "suggested_key": { "default": "Alt+Shift+S" },
-      "description": "자막 잠시 숨기기 / 다시 보이기"
-    }
-  },
-  "content_scripts": [
-    {
-      "matches": ["https://www.netflix.com/*"],
-      "js": ["netflix-subtitles.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["https://*.primevideo.com/*"],
-      "js": ["prime-subtitles.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["<all_urls>"],
-      "js": ["video-state.js", "cc-sync.js", "content.js"],
-      "css": ["content.css"],
-      "all_frames": true
-    },
-    {
-      "matches": ["https://console.cloud.google.com/billing*"],
-      "js": ["gcp-credits-sync.js"],
-      "run_at": "document_idle"
-    }
-  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

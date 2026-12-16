@@ -1,15 +1,6 @@
 # Security Policy
 
-## Credential & Secret Handling
-
-- Jimaku Studio never ships embedded personal API keys, service account JSONs, or OAuth client secrets.
-- Configure credentials strictly through local environment files (`backend/.env`, git-ignored) or local extension storage (`chrome.storage.local`).
-
-## Network Exposure Guidelines
-
-- By default, `ALLOW_REMOTE_WRITES=false` restricts all state-changing routes (`POST`, `PUT`, `PATCH`, `DELETE`) to loopback clients and limits CORS to `chrome-extension://` origins.
-- Do **not** expose the local FastAPI backend (`:8000`) directly to the public internet. Use trusted local networks or an authenticated private tunnel if remote access is needed.
-
-## Reporting a Vulnerability
-
-If you discover a security issue, please open a private security advisory on GitHub or contact the maintainer through GitHub before disclosing it publicly.
+- Keep API keys and service credentials in the git-ignored local environment or in a secure environment variable. Never put them in Chrome extension storage, test fixtures, or deployment ZIP files.
+- Jimaku listens on loopback by default. Do not expose the backend to the internet. On trusted LANs, an explicit interface bind changes who can reach it; read access and downloaded subtitles may contain sensitive material.
+- The viewer loads only the SRT you choose and does not call a backend. The web studio uses same-origin requests. Configure API mode only if you authorize your selected provider to process the audio or text involved.
+- Report vulnerabilities via a private GitHub security advisory instead of posting proof-of-concept material or secrets in a public issue.

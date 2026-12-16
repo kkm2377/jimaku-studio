@@ -2,7 +2,6 @@
 -r requirements-core.txt
 faster-whisper>=1.1.0
 mlx-whisper>=0.4.3; platform_system == "Darwin" and platform_machine == "arm64"
-mlx-audio==0.6.10; platform_system == "Darwin" and platform_machine == "arm64" and python_version >= "3.11"
 
 # 오디오 전처리 (VAD + 보컬 분리)
 torch>=2.0.0

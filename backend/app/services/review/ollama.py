@@ -248,70 +248,6 @@ REVIEW_USER_TEMPLATE = """\
 番号|校正済み日本語 の形式で出力してください。"""
 
 
-# ─── JA-only Phase 1: 일본어 텍스트 문맥 분석 프롬프트 ───
-
-JA_ONLY_ANALYSIS_SYSTEM_PROMPT = """\
-あなたはバラエティ番組の日本語字幕品質の専門家です。
-以下の日本語字幕は、番組内の日本語発話を音声認識（STT）した字幕です。
-この字幕全体を読み、校正に必要な情報をまとめてください。
-
-特に注意すべき点:
-- 登場人物名や専門用語（メイク、コスメ、番組固有名詞等）の正しい漢字・カタカナ表記
-- 音声認識特有の誤変換・同音異義語パターンの特定
-- 無音・BGM区間で混入した可能性のある字幕メタ文言（日本語字幕、提供、登録等）の検出
-
-出力フォーマット（必ずこの形式で）:
-
-【登場人物・固有名詞】
-- 誤認識されやすい表記 → 正しい表記（役割、特徴）
-
-【番組情報】
-ジャンル、雰囲気、状況設定を1〜2文で
-
-【STT誤認識の傾向と修正方針】
-- よく見られる誤変換と修正方針
-
-【口調ガイド】
-話者ごとの敬語/タメ口のトーンを簡潔に"""
-
-JA_ONLY_ANALYSIS_USER_TEMPLATE = """\
-以下は番組内の日本語発話を音声認識（STT）した日本語字幕です。
-校正用のコンテキストガイドを作成してください。
-
-{hint_section}
-
-=== 日本語字幕 ===
-{ja_text}"""
-
-# ─── JA-only Phase 2: 일본어 단독 교정 프롬프트 ───
-
-JA_ONLY_REVIEW_SYSTEM_TEMPLATE = """\
-あなたはバラエティ番組の日本語字幕校正者です。
-以下の字幕は音声認識（STT）による日本語字幕です。
-コンテキストガイドに従い、誤認識を修正して自然な日本語に校正してください。
-
-{context_guide}
-
-【校正ルール】
-1. 人名や専門用語はコンテキストガイドの正しい表記に統一
-2. 音声認識特有の同音異義語の誤変換・文末の聞き間違いを文脈に合わせて修正
-3. 話者の口調（敬語・タメ口）に合わせた自然な会話体に整える
-4. 「日本語字幕」「字幕制作」「ご視聴ありがとうございました」などの無関係なメタ文言・クレジット・宣伝文句は削除し、発話がなければ「♪」に置き換えてください（空欄にはしないでください）
-5. 原意や実際の発話を損なわない範囲で最小限の修正にとどめる
-6. 修正が不要な行はそのまま出力
-7. BGMの歌詞と確信した箇所は「♪」に置き換えてください
-
-【出力形式】
-各番号に対応する校正済み日本語のみを出力。番号と区切り文字を含めてください。"""
-
-JA_ONLY_REVIEW_USER_TEMPLATE = """\
-以下の日本語STT字幕を校正してください。各行は「番号|日本語字幕」の形式です。
-
-{lines}
-
-番号|校正済み日本語 の形式で出力してください。"""
-
-
 # ─── 한국어 STT 보정 프롬프트 ───
 
 KO_CORRECTION_SYSTEM_PROMPT = """\
@@ -420,7 +356,7 @@ class OllamaReviewEngine:
                 max_connections=10,
                 keepalive_expiry=60.0,
             )
-            self._client = httpx.AsyncClient(timeout=timeout, limits=limits)
+            self._client = httpx.AsyncClient(trust_env=False, timeout=timeout, limits=limits)
         return self._client
 
     async def aclose(self) -> None:
@@ -879,124 +815,6 @@ class OllamaReviewEngine:
 
         atomic_write_text(output_path, srt.compose(reviewed_subs, reindex=False))
         logger.info(f"교정 완료: {output_path.name} ({len(reviewed_subs)}개 자막)")
-        return output_path
-
-    # ═══════════════════════════════════════════════════════════
-    # JA-only 모드: 일본어 단독 교정
-    # ═══════════════════════════════════════════════════════════
-
-    async def analyze_context_ja_only(
-        self,
-        ja_subtitles: list[srt.Subtitle],
-        context_hint: str = "",
-    ) -> str:
-        logger.info(f"[Phase 1 JA-only] 문맥 분석 시작 ({len(ja_subtitles)}개 자막)")
-
-        ja_texts = [sub.content for sub in ja_subtitles]
-        ja_text = self._compress_for_analysis(ja_texts)
-
-        hint_section = ""
-        if context_hint:
-            hint_section = f"ユーザーが提供したヒント:\n{context_hint}\n"
-
-        user_message = JA_ONLY_ANALYSIS_USER_TEMPLATE.format(
-            hint_section=hint_section,
-            ja_text=ja_text,
-        )
-
-        guide = await self._invoke_api(
-            JA_ONLY_ANALYSIS_SYSTEM_PROMPT,
-            user_message,
-            4096,
-        )
-
-        logger.info(f"[Phase 1 JA-only] 컨텍스트 가이드 생성 완료 ({len(guide)} chars)")
-        logger.debug(f"[Phase 1 JA-only] 가이드 내용:\n{guide[:500]}...")
-        return guide
-
-    async def review_batch_ja_only(
-        self,
-        ja_texts: list[str],
-        context_guide: str,
-        start_index: int = 1,
-    ) -> list[str]:
-        lines = []
-        for i, ja in enumerate(ja_texts):
-            idx = start_index + i
-            ja_clean = re.sub(r"\s+", " ", ja).strip()
-            lines.append(f"{idx}|{ja_clean}")
-        lines_text = "\n".join(lines)
-
-        system_prompt = JA_ONLY_REVIEW_SYSTEM_TEMPLATE.format(context_guide=context_guide)
-        user_message = JA_ONLY_REVIEW_USER_TEMPLATE.format(lines=lines_text)
-
-        return await self._call_and_parse_review(
-            system_prompt,
-            user_message,
-            ja_texts,
-            ja_texts,
-            start_index,
-        )
-
-    async def review_srt_file_ja_only(
-        self,
-        ja_srt_path: Path,
-        output_path: Path,
-        context_hint: str = "",
-        batch_size: int = 30,
-        on_status: callable = None,
-    ) -> Path:
-        ja_content = ja_srt_path.read_text(encoding="utf-8")
-        ja_subs = list(srt.parse(self._strip_srt_metadata_header(ja_content)))
-
-        total = len(ja_subs)
-        logger.info(f"[JA-only] 교정 시작: {total}개 자막")
-
-        if on_status:
-            on_status("analyzing", "[JA-only] 전체 문맥 분석 중...")
-
-        context_guide = _with_glossary(
-            await self.analyze_context_ja_only(ja_subs, context_hint), context_hint
-        )
-
-        if on_status:
-            on_status("reviewing", f"[JA-only] AI 교정 시작 (0/{total})")
-
-        reviewed_subs: list[srt.Subtitle] = []
-        total_batches = (total + batch_size - 1) // batch_size
-        batch_starts = list(range(0, total, batch_size))
-
-        async def worker(batch_idx: int):
-            batch_num = batch_idx // batch_size + 1
-            batch_end = min(batch_idx + batch_size, total)
-            ja_texts = [sub.content for sub in ja_subs[batch_idx:batch_end]]
-            logger.info(f"[JA-only Phase 2] 배치 {batch_num}/{total_batches} 교정 중 ({len(ja_texts)}개)")
-            return await self.review_batch_ja_only(
-                ja_texts=ja_texts,
-                context_guide=context_guide,
-                start_index=batch_idx + 1,
-            )
-
-        async def commit(batch_idx: int, reviewed_texts):
-            batch_end = min(batch_idx + batch_size, total)
-            for sub_ja, reviewed_text in zip(
-                ja_subs[batch_idx:batch_end], reviewed_texts, strict=True
-            ):
-                reviewed_subs.append(srt.Subtitle(
-                    index=sub_ja.index,
-                    start=sub_ja.start,
-                    end=sub_ja.end,
-                    content=reviewed_text,
-                ))
-            if on_status:
-                on_status("reviewing", f"[JA-only] AI 교정 중 ({batch_end}/{total})")
-
-        await _run_batch_waves(
-            batch_starts, _batch_concurrency(self), worker, commit
-        )
-
-        atomic_write_text(output_path, srt.compose(reviewed_subs, reindex=False))
-        logger.info(f"[JA-only] 교정 완료: {output_path.name} ({len(reviewed_subs)}개 자막)")
         return output_path
 
     # ═══════════════════════════════════════════════════════════

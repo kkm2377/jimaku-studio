@@ -1,18 +1,14 @@
-"""오디오 파일 처리 서비스 - 청크 병합, 변환, 분할, 보컬 분리"""
+"""오디오 파일 처리 서비스 - 변환, 분할, 보컬 분리"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import math
-import operator
 import os
 import shutil
 import sys
 import threading
 import uuid
-import wave
-from array import array
 from pathlib import Path
 from typing import Optional
 
@@ -28,8 +24,6 @@ _duration_cache_lock = threading.Lock()
 FFMPEG_LONG_TIMEOUT_SECONDS = 60 * 60
 FFMPEG_SEGMENT_TIMEOUT_SECONDS = 10 * 60
 FFPROBE_TIMEOUT_SECONDS = 2 * 60
-# 20분마다 재시작되는 MediaRecorder 청크를 이어붙이면 프레임마다 DTS 경고가 나와
-# 장시간 녹음에서 stderr가 수십 MB로 불어나므로 오류만 받습니다.
 _FFMPEG_QUIET_ARGS = ["-hide_banner", "-nostdin", "-loglevel", "error"]
 
 
@@ -256,9 +250,6 @@ def _separate_vocals_sync(
         chunk_minutes: 한 번에 처리할 오디오 길이 (분). 기본 6분.
         device_preference: demucs 실행 디바이스 (cpu/mps/auto)
     """
-    if not settings.ai_enabled:
-        raise RuntimeError("AI 비활성 모드에서는 Demucs를 실행하지 않습니다.")
-
     import gc
     import soundfile as sf
     import torch
@@ -429,96 +420,6 @@ def _separate_vocals_sync(
     )
 
     return output_path
-
-
-def _concatenate_files(sources: list[Path], destination: Path) -> None:
-    with open(destination, "wb") as out:
-        for source in sources:
-            with open(source, "rb") as src:
-                shutil.copyfileobj(src, out, length=1024 * 1024)
-
-
-async def merge_webm_chunks(chunk_dir: Path, output_path: Path) -> Path:
-    """
-    WebM 오디오 청크들을 하나의 WAV 파일로 병합.
-
-    MediaRecorder의 timeslice 청크는 첫 번째만 완전한 WebM 헤더를 갖고
-    나머지는 연속 Cluster 데이터만 포함하므로 개별 디코딩이 불가능.
-    → 모든 청크 바이너리를 하나의 WebM으로 이어붙인 뒤 ffmpeg로 WAV 변환.
-
-    Args:
-        chunk_dir: 청크 파일들이 있는 디렉토리
-        output_path: 출력 WAV 파일 경로
-
-    Returns:
-        생성된 WAV 파일 경로
-    """
-    chunks = sorted(chunk_dir.glob("chunk_*.webm"), key=lambda p: int(p.stem.split("_")[1]))
-
-    if not chunks:
-        raise FileNotFoundError(f"청크 파일을 찾을 수 없습니다: {chunk_dir}")
-
-    logger.info(f"병합 시작: {len(chunks)}개 청크 → {output_path.name}")
-
-    # 1단계: 모든 WebM 청크를 바이너리로 이어붙여 하나의 WebM 파일 생성
-    # 임시 파일을 고유한 이름으로 만들어 동시 호출이 같은 경로를 공유하지
-    # 않게 하고, 어떤 경로로 실패해도 수백 MB가 남지 않게 합니다.
-    merged_webm = chunk_dir / f".merged-{os.getpid()}-{uuid.uuid4().hex[:8]}.webm"
-    # 6시간 녹음은 수백 MB라 이벤트 루프에서 이어붙이면 그동안 모든 API가 멈춥니다.
-    # 확장자가 .wav 여야 ffmpeg 가 출력 형식을 WAV 로 고릅니다.
-    working_output = output_path.with_name(
-        f".{output_path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp.wav"
-    )
-    try:
-        await asyncio.to_thread(_concatenate_files, chunks, merged_webm)
-
-        merged_size = merged_webm.stat().st_size / 1024 / 1024
-        logger.info(f"WebM 병합 완료: {merged_size:.1f}MB ({len(chunks)}개 청크)")
-
-        # 2단계: 병합된 WebM을 WAV로 변환
-        cmd = [
-            _get_ffmpeg_bin(), *_FFMPEG_QUIET_ARGS, "-y",
-            "-i", str(merged_webm),
-            "-ac", "1",          # 모노
-            "-ar", "16000",      # 16kHz (Whisper 최적)
-            "-acodec", "pcm_s16le",
-            str(working_output),
-        ]
-
-        returncode, _, stderr = await _run_media_command(
-            cmd, timeout_seconds=FFMPEG_LONG_TIMEOUT_SECONDS, label="ffmpeg 녹음 병합"
-        )
-
-        if returncode != 0:
-            raise RuntimeError(f"ffmpeg 변환 실패: {stderr.decode(errors='replace')}")
-        # 서버가 도중에 죽어도 잘린 WAV 가 최종 경로에 남지 않게 마지막에 이름을 바꿉니다.
-        os.replace(working_output, output_path)
-    finally:
-        merged_webm.unlink(missing_ok=True)
-        working_output.unlink(missing_ok=True)
-
-    logger.info(f"병합 완료: {output_path.name} ({output_path.stat().st_size / 1024 / 1024:.1f}MB)")
-    return output_path
-
-
-def read_sync_levels(path: Path, position: float) -> dict:
-    """현재 구간 주변만 읽어 20ms 단위 음량을 반환합니다. 원음은 서버에 둡니다."""
-    start = max(0, int(position) - 45)
-    with wave.open(str(path), "rb") as stream:
-        if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (1, 2, 16000):
-            raise ValueError("지마쿠 녹음 형식이 아닙니다.")
-        if stream.getnframes() <= start * 16000:
-            raise ValueError("녹음 구간 밖입니다.")
-        stream.setpos(start * 16000)
-        samples = array("h", stream.readframes(100 * 16000))
-    if sys.byteorder != "little":
-        samples.byteswap()
-    levels = []
-    for index in range(0, len(samples) - 319, 320):
-        block = samples[index:index + 320]
-        power = sum(map(operator.mul, block, block)) / (320 * 32768 ** 2)
-        levels.append(round(10 * math.log10(max(power, 1e-8))))
-    return {"start": start, "levels": levels}
 
 
 async def split_audio(audio_path: Path, chunk_minutes: int = 10) -> list[Path]:
@@ -806,15 +707,6 @@ async def get_audio_duration(audio_path: Path) -> Optional[float]:
     return duration
 
 
-def cleanup_chunks(chunks_dir: Path) -> None:
-    """STT 처리 완료 후 청크 파일 정리"""
-    if chunks_dir.exists():
-        for f in chunks_dir.iterdir():
-            f.unlink(missing_ok=True)
-        chunks_dir.rmdir()
-        logger.info(f"청크 정리 완료: {chunks_dir}")
-
-
 async def extract_audio_from_video(video_path: Path, output_path: Path) -> Path:
     """비디오 파일에서 오디오를 16kHz 무압축 WAV 포맷으로 추출합니다."""
     # 이미 추출된 유효한 오디오 파일이 있으면 즉시 재사용 (중복 추출 및 디스크 낭비 방지)
@@ -838,6 +730,8 @@ async def extract_audio_from_video(video_path: Path, output_path: Path) -> Path:
         ffmpeg_bin,
         *_FFMPEG_QUIET_ARGS,
         "-y",
+        "-protocol_whitelist", "file",
+        "-format_whitelist", "mov,matroska,webm,avi,wav,mp3,flac,ogg,aac",
         "-i", str(video_path),
         "-vn",
         "-acodec", "pcm_s16le",

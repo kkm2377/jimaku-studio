@@ -492,12 +492,12 @@ def _batch_concurrency(engine: TranslationEngine) -> int:
 
     try:
         from .google_cloud_nmt import GoogleCloudNmtEngine
-        from .opencode_go import OpenCodeGoTranslationEngine
+        from .openai import OpenAITranslationEngine
     except Exception as exc:
         logger.warning("번역 엔진 판별 실패로 배치 병렬 처리를 끕니다: %s", exc)
         return 1
 
-    if isinstance(engine, (GoogleCloudNmtEngine, OpenCodeGoTranslationEngine)):
+    if isinstance(engine, (GoogleCloudNmtEngine, OpenAITranslationEngine)):
         return max(1, min(4, int(settings.api_batch_concurrency)))
 
     return 1

@@ -37,6 +37,4 @@ jobs:
           pip install -r requirements-core.txt pytest pytest-asyncio
       - name: Run backend test suite
         working-directory: backend
-        env:
-          MLX_MEMORY_LIMIT_GB: "4"
         run: python -m pytest -q

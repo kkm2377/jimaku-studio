@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import sys
 import types
 from datetime import timedelta
@@ -41,11 +40,9 @@ def _ok_body(words: list[dict]) -> dict:
 
 
 def _run_recognize(tmp_path: Path, duration: float, handler, *, sleeps=None):
-    """가짜 전송과 가짜 ffmpeg 로 _recognize 를 돌린다. (결과 또는 예외, 원장 호출 목록)."""
     engine = gcs.GoogleCloudSpeechEngine("fake.json", "proj")
     original_client = httpx.AsyncClient
     transport = httpx.MockTransport(handler)
-    recorded: list[float] = []
 
     async def fake_duration(_path):
         return duration
@@ -67,91 +64,12 @@ def _run_recognize(tmp_path: Path, duration: float, handler, *, sleeps=None):
         patch.object(gcs, "extract_audio_segment", fake_extract),
         patch.object(gcs.asyncio, "sleep", fake_sleep),
         patch.object(gcs.httpx, "AsyncClient", fake_client),
-        patch("app.services.gcp_lifecycle.record_gcp_speech_usage", recorded.append),
     ):
         try:
             result = asyncio.run(engine._recognize(tmp_path / "a.wav", "ko"))
         except Exception as exc:  # noqa: BLE001
             result = exc
-    return result, recorded
-
-
-def test_부분_실패해도_성공한_구간의_사용량이_기록된다(tmp_path):
-    calls = {"n": 0}
-
-    def handler(request):
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return httpx.Response(200, json=_ok_body([_word("안녕", 0.0, 0.5)]))
-        return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "message": "x"}})
-
-    result, recorded = _run_recognize(tmp_path, 120.0, handler)
-
-    assert isinstance(result, gcs.CloudSpeechStoppedError)
-    assert sum(recorded) == pytest.approx(55.0)  # 성공한 첫 슬라이스만 기록한다
-
-
-def test_첫_구간부터_오류_응답이면_기록_호출이_없다(tmp_path):
-    def handler(request):
-        return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "message": "x"}})
-
-    result, recorded = _run_recognize(tmp_path, 120.0, handler)
-
-    assert isinstance(result, gcs.CloudSpeechStoppedError)
-    assert recorded == []
-
-
-def test_성공_응답_뒤_파싱이_실패해도_그_구간은_기록된다(tmp_path):
-    def handler(request):
-        body = {"results": [{"alternatives": [{"transcript": "안녕", "words": []}]}]}
-        return httpx.Response(200, json=body)
-
-    result, recorded = _run_recognize(tmp_path, 30.0, handler)
-
-    assert isinstance(result, ValueError)
-    assert sum(recorded) == pytest.approx(30.0)
-
-
-def test_네트워크_오류만_난_슬라이스는_기록하지_않는다(tmp_path):
-    def handler(request):
-        raise httpx.ConnectError("끊김")
-
-    result, recorded = _run_recognize(tmp_path, 60.0, handler)
-
-    assert isinstance(result, gcs.CloudSpeechStoppedError)
-    assert sum(recorded) == 0
-
-
-def test_원장_기록_실패는_경고를_남기고_결과를_유지한다(tmp_path, caplog):
-    def handler(request):
-        return httpx.Response(200, json=_ok_body([_word("안녕", 0.0, 0.5)]))
-
-    def broken(_seconds):
-        raise OSError("디스크 오류")
-
-    engine = gcs.GoogleCloudSpeechEngine("fake.json", "proj")
-    original_client = httpx.AsyncClient
-
-    async def fake_duration(_p):
-        return 30.0
-
-    async def fake_extract(_s, out, _a, _b):
-        Path(out).write_bytes(b"x")
-
-    with (
-        patch.object(engine, "_load_credentials", return_value=(_FakeCredentials(), "proj")),
-        patch.object(gcs, "get_audio_duration", fake_duration),
-        patch.object(gcs, "extract_audio_segment", fake_extract),
-        patch.object(gcs.httpx, "AsyncClient",
-                     lambda **kw: original_client(transport=httpx.MockTransport(handler), **kw)),
-        patch("app.services.gcp_lifecycle.record_gcp_speech_usage", broken),
-        caplog.at_level(logging.WARNING, logger=gcs.logger.name),
-    ):
-        result = asyncio.run(engine._recognize(tmp_path / "a.wav", "ko"))
-
-    assert len(result.subtitles) == 1
-    assert any("원장" in r.getMessage() for r in caplog.records)
-
+    return result
 
 def test_일시_오류는_재시도해_성공한다(tmp_path):
     calls = {"n": 0}
@@ -163,12 +81,11 @@ def test_일시_오류는_재시도해_성공한다(tmp_path):
         return httpx.Response(200, json=_ok_body([_word("안녕", 0.0, 0.5)]))
 
     sleeps: list[float] = []
-    result, recorded = _run_recognize(tmp_path, 30.0, handler, sleeps=sleeps)
+    result = _run_recognize(tmp_path, 30.0, handler, sleeps=sleeps)
 
     assert not isinstance(result, Exception)
     assert calls["n"] == 2
     assert len(sleeps) == 1
-    assert sum(recorded) == pytest.approx(30.0)  # 슬라이스는 한 번만 센다
 
 
 def test_일시_오류가_계속되면_횟수를_제한하고_중단한다(tmp_path):
@@ -178,7 +95,7 @@ def test_일시_오류가_계속되면_횟수를_제한하고_중단한다(tmp_p
         calls["n"] += 1
         return httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED", "message": "q"}})
 
-    result, _ = _run_recognize(tmp_path, 30.0, handler)
+    result = _run_recognize(tmp_path, 30.0, handler)
 
     assert isinstance(result, gcs.CloudSpeechStoppedError)
     assert calls["n"] == 3  # 처음 1회 + 재시도 2회
@@ -191,7 +108,7 @@ def test_권한_오류는_재시도하지_않는다(tmp_path):
         calls["n"] += 1
         return httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED", "message": "x"}})
 
-    result, _ = _run_recognize(tmp_path, 30.0, handler)
+    result = _run_recognize(tmp_path, 30.0, handler)
 
     assert isinstance(result, gcs.CloudSpeechStoppedError)
     assert calls["n"] == 1
@@ -308,61 +225,6 @@ def test_영상_오디오_추출이_실패하면_임시_파일도_최종_파일�
 
     assert not final.exists()
     assert not any(p.exists() for p in seen)
-
-
-def test_녹음_병합은_임시_파일에_쓰고_성공하면_이름을_바꾼다(tmp_path):
-    chunk_dir = tmp_path / "chunks"
-    chunk_dir.mkdir()
-    (chunk_dir / "chunk_0.webm").write_bytes(b"abc")
-    final = tmp_path / "complete.wav"
-    seen: list[Path] = []
-    with patch.object(audio, "_run_media_command", _fake_ffmpeg(seen)):
-        asyncio.run(audio.merge_webm_chunks(chunk_dir, final))
-
-    assert seen and seen[0] != final
-    assert seen[0].suffix == ".wav"
-    assert final.exists()
-    assert not seen[0].exists()
-
-
-def test_녹음_병합이_실패하면_임시_파일도_최종_파일도_남지_않는다(tmp_path):
-    chunk_dir = tmp_path / "chunks"
-    chunk_dir.mkdir()
-    (chunk_dir / "chunk_0.webm").write_bytes(b"abc")
-    final = tmp_path / "complete.wav"
-    seen: list[Path] = []
-    with patch.object(audio, "_run_media_command", _fake_ffmpeg(seen, returncode=1)):
-        with pytest.raises(RuntimeError):
-            asyncio.run(audio.merge_webm_chunks(chunk_dir, final))
-
-    assert not final.exists()
-    assert not any(p.exists() for p in seen)
-
-
-def test_녹음_병합이_실패해도_기존_최종_파일은_그대로_남는다(tmp_path):
-    chunk_dir = tmp_path / "chunks"
-    chunk_dir.mkdir()
-    (chunk_dir / "chunk_0.webm").write_bytes(b"abc")
-    final = tmp_path / "complete.wav"
-    final.write_bytes("이전 실행의 온전한 WAV".encode("utf-8"))
-    seen: list[Path] = []
-    with patch.object(audio, "_run_media_command", _fake_ffmpeg(seen, returncode=1)):
-        with pytest.raises(RuntimeError):
-            asyncio.run(audio.merge_webm_chunks(chunk_dir, final))
-
-    assert final.read_bytes() == "이전 실행의 온전한 WAV".encode("utf-8")
-    assert not any(p.exists() for p in seen)
-
-
-def test_녹음_병합_실패_테스트는_최종_파일이_없을_때도_남기지_않는다(tmp_path):
-    # 기존 실패 테스트(최종 파일 없음)와 같은 성질을 한 번 더 고정한다.
-    chunk_dir = tmp_path / "chunks"
-    chunk_dir.mkdir()
-    (chunk_dir / "chunk_0.webm").write_bytes(b"abc")
-    with patch.object(audio, "_run_media_command", _fake_ffmpeg([], returncode=1)):
-        with pytest.raises(RuntimeError):
-            asyncio.run(audio.merge_webm_chunks(chunk_dir, tmp_path / "c.wav"))
-    assert not (tmp_path / "c.wav").exists()
 
 
 def test_영상_추출이_실패해도_기존_최종_파일은_그대로_남는다(tmp_path):

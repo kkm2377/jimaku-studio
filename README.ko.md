@@ -1,128 +1,53 @@
-# Jimaku Studio (字幕 스튜디오)
+# Jimaku Studio 3.0
 
-**한국어 영상과 보유 미디어를 위한 로컬 우선 한·일 다국어 자막 스튜디오 — Apple Silicon MLX · Ollama · FastAPI · 선택형 Chrome 확장**
+**내 영상·음성에서 타임스탬프가 있는 자막을 만들거나, 기존 자막의 시간을 그대로 두고 번역하세요.** 한국어 → 일본어를 중심으로 설계했고, Chrome 확장 없이 웹 스튜디오만으로 작업할 수 있습니다.
 
-*Chrome 확장 없이도 바로 시작할 수 있습니다. 웹 스튜디오(`/video`)에 로컬 영상 파일을 끌어다 놓으면 첫 일본어/한·일 동시 `.srt` 자막을 바로 만들 수 있습니다.*
+[English](README.md) · [日本語](README.ja.md) · [변경 이력](CHANGELOG.md)
 
-[English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+![Jimaku Studio 3.0 웹 스튜디오](docs/images/studio-dark.png)
 
-[![CI](https://github.com/kkm2377/jimaku-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/kkm2377/jimaku-studio/actions/workflows/ci.yml)
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Version](https://img.shields.io/badge/Version-2.1.1-emerald.svg)
+<details>
+<summary>더 많은 화면 보기 (라이트 모드 · 기존 SRT 번역 · 초경량 Chrome SRT 뷰어)</summary>
 
----
-
-## 화면 미리보기
-
-| 웹 영상 자막 스튜디오 (`/video`) | Chrome 확장 팝업 (`Jimaku STUDIO`) |
-|---|---|
-| ![웹 스튜디오 다크](docs/images/studio-dashboard-dark.png) | ![확장 팝업 다크](docs/images/popup-watch-dark.png) |
-
----
-
-## 내 모드 고르기 (2가지 실행 방식)
-
-Jimaku Studio는 목적에 따라 두 가지 모드를 지원합니다. **로컬 모드가 실패해도 유료 API로 자동 전환되지 않습니다.**
-
-| 모드 | 추천 대상 | 지원 OS | 로컬 모델 다운로드 | API 과금 |
-|---|---|---|---|---|
-| **1. 무료 로컬 AI 모드** | API 과금 없이 내 컴퓨터에서 무료·비공개로 자막 생성 | Apple Silicon Mac (`mlx-whisper` + `Ollama`), Linux/Windows (`STT_ENGINE=local` `faster-whisper` + `Ollama`) | 필요 (Whisper + Ollama 모델 약 10~20GB) | **0원 (API 키 불필요)** |
-| **2. 클라우드 API 모드** | 무거운 로컬 AI 모델 설치 없이 가볍게 실행 | macOS / Linux / Windows (Python 3.10+) | 불필요 | 본인의 Google Cloud 프로젝트·무료 한도 정책 적용 |
-
----
-
-## 빠른 시작
-
-### 사전 준비
-- **Python 3.11+** (클라우드 모드는 3.10+ 지원, Apple Silicon MLX는 3.11+ 권장)
-- **FFmpeg** (macOS: `brew install ffmpeg` / Ubuntu: `apt install ffmpeg`)
-- *(무료 로컬 AI 모드)* **[Ollama](https://ollama.com)** 실행 중 (`ollama serve`)
-- *(선택)* **Chrome** (웹 플레이어 자막 오버레이·실시간 번역을 쓸 때만 필요)
-
-### 방법 1 — 무료 로컬 AI 모드 (API 과금 0원)
-
-```bash
-git clone https://github.com/kkm2377/jimaku-studio.git
-cd jimaku-studio/backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements-ai.txt
-cp .env.ai.example .env
-
-# 로컬 번역·교정 모델 다운로드
-ollama pull translategemma:12b
-ollama pull gemma4:12b
-
-# 로컬 전용(127.0.0.1) 백엔드 실행
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-> **Linux / Windows 사용자**: `backend/.env`에서 `STT_ENGINE=local`로 바꾸면 Apple Silicon 전용 `mlx-whisper` 대신 `faster-whisper`로 실행됩니다.
-
-### 방법 2 — 경량 클라우드 API 모드 (로컬 AI 모델 미다운로드)
-
-```bash
-git clone https://github.com/kkm2377/jimaku-studio.git
-cd jimaku-studio
-./setup_no_ai.sh
-```
-
-`setup_no_ai.sh`는 `backend/.env`가 없을 때만 `.env.example`을 복사하므로 기존 설정을 덮어쓰지 않습니다. `backend/.env`에 본인의 Google Cloud Translation / Speech-to-Text V2 인증 정보를 설정한 뒤 실행하세요:
-
-```bash
-./start_jimaku.sh
-```
-
-**설치 완료 확인**: 브라우저에서 **`http://127.0.0.1:8000/video`** 를 열었을 때 우측 상단에 **서버 연결됨**이 표시되고 **처리 설정**에 선택한 엔진이 보이면 준비 완료입니다.
-
----
-
-## 단계별 사용법 (3가지 핵심 워크플로)
-
-### 1. 로컬 영상 파일 → 일본어 / 한·일 동시 SRT 만들기 (확장 불필요)
-1. **`http://127.0.0.1:8000/video`** 접속
-2. **영상 가져오기** 영역에 영상 파일(`MP4`, `MKV`, `WebM`, `MOV`, `M4V`)을 끌어다 놓거나 로컬 경로를 입력합니다.
-   - 같은 PC의 로컬 경로가 매칭되면 대용량 업로드를 생략하고 원본 영상 폴더 옆에 자막을 바로 배치합니다(기존 동명 파일은 덮어쓰지 않음).
-3. 영상 언어(`한국어`), 번역할 언어(`일본어`), 필요 시 **동시 자막** 토글을 선택합니다.
-4. **자막 만들기 시작** 클릭 → 우측 5단계 모니터(`접수 → 소리 추출 → 음성 인식 → 번역 → 내보내기`)에서 실시간 진행률을 확인하고 완성된 `.srt`를 내려받습니다.
-
-### 2. 기존 한국어 `.srt` → 타임코드 그대로 일본어 / 동시 `.srt` 변환
-1. Chrome 확장 팝업 → **자막 보관함** 탭 → **SRT 변환** 섹션 열기
-2. 한국어 `.srt` 파일을 올리면 기존 번호와 타임코드를 그대로 유지한 채 일본어/동시 자막을 생성해 바로 다운로드할 수 있습니다.
-
-### 3. 선택형 Chrome 확장 (자막 오버레이 & 단축키 싱크 조절)
-1. [GitHub Releases](https://github.com/kkm2377/jimaku-studio/releases)에서 `jimaku-studio-extension-v2.1.1.zip`을 내려받아 압축을 풉니다(또는 클론한 `extension/` 폴더 사용).
-2. `chrome://extensions` → **개발자 모드** ON → **압축해제된 확장 프로그램을 로드합니다** → 폴더 선택.
-3. 팝업 **설정** 탭에서 서버 URL(`http://127.0.0.1:8000`)을 확인하고 **연결 테스트**를 누릅니다.
-4. 자막 표시 중 단축키로 즉시 싱크를 맞출 수 있습니다:
-   - `Alt+Shift+Right` / `Left`: 자막 `±0.5초` 이동
-   - `Alt+Shift+0`: 싱크 초기화 / `Alt+Shift+S`: 자막 숨기기·보이기
-
----
-
-## 자주 막히는 문제 해결 (FAQ)
-
-| 증상 / 오류 | 먼저 확인할 것 | 해결 방법 |
+| 라이트 모드 | 기존 SRT 번역 | 선택형 Chrome 뷰어 (`activeTab`) |
 |---|---|---|
-| **서버 연결 끊김** 또는 `8000` 포트 충돌 | `lsof -i :8000`으로 기존 프로세스 확인 | 충돌 프로세스 종료 또는 `--port 8010`으로 실행 후 확장 설정의 서버 URL 변경 |
-| `ffmpeg not found` 오류 | 터미널에서 `ffmpeg -version` 실행 | `brew install ffmpeg` (또는 `apt install ffmpeg`) 설치 후 서버 재시작 |
-| `Ollama` 연결 실패 또는 모델 없음 | `ollama list` 및 `ollama serve` 실행 여부 확인 | `ollama pull translategemma:12b`, `ollama pull gemma4:12b` 실행 |
-| `No module named 'mlx_whisper'` / `'demucs'` | `requirements.txt`가 아닌 `requirements-ai.txt` 설치 여부 확인 | 가상환경 안에서 `pip install -r backend/requirements-ai.txt` 재실행 |
-| 클라우드 모드에서 영상 음성 인식 거부 | `backend/.env`의 `ALLOW_GCP_FREE_TRIAL_SPEECH` 확인 | 무단 과금 방지를 위해 기본값 `false`입니다. 본인 GCP 한도를 확인한 뒤 켜세요 |
-| 자막 싱크가 약간 어긋남 | 광고·인트로 길이 차이 확인 | 단축키 `Alt+Shift+Left/Right` 또는 팝업의 **싱크 조정** 사용 |
+| ![라이트 모드](docs/images/studio-light.png) | ![SRT 번역](docs/images/studio-srt-dark.png) | ![Chrome SRT 뷰어](docs/images/extension-popup-dark.png) |
 
----
+</details>
 
-## 테스트 실행 및 라이선스
+## 두 모드 중 고르기
 
-```bash
-# 백엔드 테스트 (865+건)
-cd backend && python3 -m pytest -q
+| | 무료 로컬 AI (기본값) | API 모드 (직접 선택) |
+|---|---|---|
+| 음성 인식 | Apple Silicon MLX Whisper large-v3-turbo. 별도로 faster-whisper 선택 가능 | Google Cloud Speech-to-Text V2 또는 설치한 로컬 Whisper. SRT 전용이면 STT 없음 |
+| 번역·교정 | Ollama TranslateGemma 번역 + 선택적 Gemma 4 교정 | OpenAI 호환 채팅 또는 Google Cloud NMT 번역 + 선택적 호환 채팅 교정(한국어→일본어) |
+| 데이터·비용 | 처리 중 원본과 자막은 기기 안에 남고 API 요금은 없습니다. 최초 모델 다운로드는 별도입니다. | 설정에 따라 음성 또는 자막 텍스트가 선택한 사업자에게 전송되며 과금될 수 있습니다. 로컬 실패로 몰래 전환하지 않습니다. |
 
-# 확장 프로그램 테스트 (427+건, Node.js 20+)
-cd extension && node --test
-```
+## 설치
 
-- 이 저장소에는 개인 API 키나 OAuth 자격 증명이 포함되어 있지 않습니다. Google Drive 동기화가 필요하면 본인의 Desktop OAuth JSON을 `backend/.env`의 `GDRIVE_CLIENT_CONFIG_JSON`에 설정하세요.
-- 본 도구는 사용자가 사용 권한을 가진 영상·자막의 개인 학습 및 접근성 보조를 목적으로 하며, DRM 우회를 지원하지 않습니다.
-- 라이선스: [MIT License](LICENSE)
+Python 3.11 또는 uv를 준비하세요. 처리할 권한이 있는 파일만 사용하세요.
+
+**무료 로컬 / Apple Silicon**
+
+1. [Ollama](https://ollama.com/download)를 설치한 뒤 켭니다. 터미널에서 `ollama pull translategemma:12b`. AI 교정을 쓸 때만 `ollama pull gemma4:12b`.
+2. 저장소 루트에서 `bash setup_jimaku.sh local`을 실행합니다. 로컬 모드의 의존성은 **requirements-ai.txt**입니다.
+3. `bash start_jimaku.sh`로 시작해 [웹 스튜디오](http://127.0.0.1:8000/video)를 엽니다. 기본 수신 주소는 자기 기기만 접근하는 127.0.0.1입니다.
+
+**API 모드**
+
+1. `bash setup_jimaku.sh api`를 실행한 뒤 `backend/.env`에서 `JIMAKU_MODE=api`와 사용할 엔진을 확인하세요. 두 설치 스크립트 모두 기존 설정을 덮어쓰지 않습니다.
+2. OpenAI 호환 번역은 `TRANSLATION_ENGINE=openai`, `OPENAI_API_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`을 설정하세요. SRT부터 해볼 때는 `STT_ENGINE=none`으로 충분합니다.
+3. 영상·음성은 Google Cloud STT V2 또는 설치한 로컬 Whisper가 별도로 필요합니다. **채팅 API만으로는 타임스탬프 자막을 추출할 수 없어요.**
+4. `bash start_jimaku.sh` 실행 후 [웹 스튜디오](http://127.0.0.1:8000/video)를 엽니다. [공급자 설정/Google Cloud/문제 해결](docs/API_MODE.md)
+
+## 첫 자막 만들기
+
+1. **기존 SRT 번역:** [짧은 한국어 예제](examples/hello.ko.srt)나 본인의 UTF-8 SRT를 선택 → 원문·대상 언어 선택 → 시작 → 결과 다운로드. 큐의 시간은 유지됩니다.
+2. **영상·음성에서 자막 만들기:** 파일 또는 폴더를 선택하고 언어를 정합니다. 폴더의 파일이 차례로 접수되는 동안 탭을 열어 두세요. 접수부터 음성 인식·번역·내보내기 진행을 보고, 작업 카드에서 원문 / 번역 / 이중언어 자막을 받습니다. 원본은 덮어쓰지 않습니다.
+3. **선택형 Chrome 뷰어:** `chrome://extensions` → 개발자 모드 → 압축 해제된 확장 로드 → `extension/` 선택. 표준 HTML 영상이 있는 탭에서 확장 아이콘을 누르고 내려받은 SRT를 고릅니다. 표시, 싱크 ±0.5초/초기화, 글자 크기·위치를 조절할 수 있습니다. 확장은 서버와 연결하지 않으며, iframe의 영상이나 브라우저 내부 화면은 지원하지 않습니다.
+
+## 업그레이드
+
+기존 설정과 결과물을 백업하고 가급적 새 폴더에서 v3를 시작하세요. 예전 모드 플래그로는 v3 엔진을 지정할 수 없습니다. 탭 녹음, OTT 전용 처리, 업체별 크레딧 도구, Drive 연동은 빠졌습니다. 해당 워크플로가 필요하면 [v2.1.1 태그](https://github.com/kkm2377/jimaku-studio/releases/tag/v2.1.1)를 별도 폴더에서 유지하세요. LAN 접속이 필요하면 신뢰하는 네트워크에서만 명시적으로 바인딩하세요.
+
+검증: `cd backend && python -m pytest -q`, 별도 터미널에서 `cd extension && node --test`. 테스트는 모의 엔진을 사용합니다. Apple Silicon 실제 모델 실행과 유료 공급자 쿼터는 설치 환경에서 확인하세요.

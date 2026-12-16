@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from collections import Counter
@@ -10,8 +9,6 @@ from pathlib import Path
 
 import srt
 
-from ...config import settings
-from ..glossary import GlossaryEntry
 from ..stt.postprocess import (
     REPEAT_ARTIFACT_MAX_GAP_SECONDS,
     find_consecutive_duplicate_run_positions,
@@ -19,7 +16,6 @@ from ..stt.postprocess import (
     find_stt_repeat_artifacts,
     is_unambiguous_hallucination_text,
 )
-from ..translation.base import TranslationEngine
 from ...utils.srt_metadata import preserve_srt_metadata, strip_srt_metadata as _strip_srt_metadata_header
 
 logger = logging.getLogger(__name__)
@@ -27,223 +23,6 @@ logger = logging.getLogger(__name__)
 
 class SubtitleQualityError(RuntimeError):
     """완성본으로 노출하면 안 되는 자막 구조/번역 품질 오류."""
-
-
-def _resolve_engine_name(session_value, server_value: str, label: str) -> str:
-    """호출자가 명시적으로 준 값을 따르되, 서버 설정과 다르면 로그로 남깁니다.
-
-    두 가지 요구가 충돌하므로 층을 나눕니다.
-
-    * **호출자가 준 값은 존중**합니다. 넷플릭스·티빙 "로컬" 모드가 서버 전역
-      설정에 물려 Gemini 로 바뀌면 UI 라벨과 실제 과금이 어긋납니다.
-    * **녹음 세션의 스냅샷은 서버 설정으로 갱신**합니다. 스냅샷은 녹음
-      시작 시점 값이라, 그 뒤 서버 설정을 바꿔도 이전 값이 이겨 조용히
-      느린 엔진으로 도는 일이 실제로 있었습니다.
-
-    그래서 이 함수는 "다르다면 말해라" 만 하고, 스냅샷 갱신은 파이프라인
-    쪽에서 합니다. 조용히 느린 경로를 쓰는 것이 진단 불가능한 문제입니다.
-    """
-    session_value = (session_value or "").strip()
-    if session_value and session_value != server_value:
-        logger.info(
-            "%s 엔진: %s (서버 설정은 %r)",
-            label, session_value, server_value,
-        )
-    return session_value or server_value
-
-
-def create_translation_engine(
-    src_lang: str = "ko",
-    tgt_lang: str = "ja",
-    ko_srt_path: Path | None = None,
-    config: dict | None = None,
-    glossary: list[GlossaryEntry] | None = None,
-) -> TranslationEngine:
-    """지정된 번역 엔진을 생성합니다."""
-    config = config or {}
-    requested = config.get("translation_engine", settings.translation_engine)
-    if requested not in {"ollama", "google_cloud_nmt", "opencode_go"}:
-        logger.warning(
-            "지원하지 않는 번역 엔진 %r — 서버 설정으로 정규화",
-            requested,
-        )
-    translation_engine = _resolve_engine_name(
-        requested, settings.translation_engine, "번역"
-    )
-    timeout_seconds = config.get("ollama_timeout_seconds", settings.ollama_timeout_seconds)
-    if translation_engine == "google_cloud_nmt":
-        from ..translation.google_cloud_nmt import GoogleCloudNmtEngine
-
-        return GoogleCloudNmtEngine(
-            project=settings.google_cloud_translation_project,
-            credentials_path=settings.google_cloud_translation_credentials,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            model=settings.google_cloud_translation_model,
-            location=settings.google_cloud_translation_location,
-            glossary=glossary,
-            adaptive_glossary_enabled=settings.google_cloud_translation_adaptive_glossary,
-        )
-    if translation_engine == "opencode_go":
-        from ..translation.opencode_go import OpenCodeGoTranslationEngine
-
-        engine = OpenCodeGoTranslationEngine(
-            api_key=config.get("opencode_go_api_key", settings.opencode_go_api_key),
-            base_url=config.get("opencode_go_base_url", settings.opencode_go_base_url),
-            model=config.get("opencode_go_translation_model", settings.opencode_go_translation_model),
-            timeout_seconds=config.get("opencode_go_timeout_seconds", settings.opencode_go_timeout_seconds),
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            glossary=glossary,
-            session_id=config.get("opencode_go_session_id", "jimaku-translation"),
-        )
-        logger.info("번역 엔진: OpenCode Go (%s)", engine.model)
-        return engine
-
-    from ..translation.ollama import OllamaTranslationEngine
-    engine = OllamaTranslationEngine(
-        base_url=config.get("ollama_base_url", settings.ollama_base_url),
-        model=config.get("ollama_translation_model", settings.ollama_translation_model),
-        timeout_seconds=timeout_seconds,
-        src_lang=src_lang,
-        tgt_lang=tgt_lang,
-        glossary=glossary,
-    )
-    logger.info("번역 엔진: 로컬 Ollama (%s)", engine.model)
-    return engine
-
-
-class LazyTranslationFallbackEngine(TranslationEngine):
-    """보조 엔진이 실제로 필요해질 때만 만드는 지연 생성 래퍼.
-
-    주 번역 엔진이 Gemini 인데 보조 엔진까지 먼저 만들면, 아무 데도 쓰지
-    않는 로컬 교정 모델을 준비한 셈이 됩니다. 그랬다가 실제로 한 줄만
-    걸리면 12B 모델이 통째로 메모리에 올라옵니다. 게다가 그 모델은
-    번역이 끝나도 내려지지 않아 다음 STT 와 메모리를 놓고 다툩니다.
-
-    그래서 "만들기"와 "사용하기"를 분리합니다. 수동 fallback 이나 문맥
-    재번역이 실제로 불릴 때만 내부 엔진을 만들고, 한 번 만들면 재사용합니다.
-    """
-
-    def __init__(self, factory, *, model: str = "", label: str = "번역 보조"):
-        self._factory = factory
-        self._engine: TranslationEngine | None = None
-        self._lock = asyncio.Lock()
-        # 주 엔진이 Gemini 일 때 여러 배치가 동시에 로컬 fallback 으로
-        # 떨어지면 12B 모델 요청이 한꺼번에 들어와 OOM/스래싱이 납니다.
-        self._translate_lock = asyncio.Lock()
-        self.model = model
-        self.label = label
-        # 한 번이라도 만들었는지는 닫아도 남겨 둡니다. 이 정보를 지우면
-        # "마지막에 이 모델을 내려라" 는 정리가 조용히 사라집니다.
-        self._loaded = False
-
-    @property
-    def is_created(self) -> bool:
-        return self._loaded
-
-    async def _ensure_engine(self) -> TranslationEngine:
-        if self._engine is not None:
-            return self._engine
-        async with self._lock:
-            if self._engine is None:
-                logger.info("%s 엔진 생성 (실제 사용 시점)", self.label)
-                self._engine = self._factory()
-                self._loaded = True
-        return self._engine
-
-    async def translate_batch(self, texts: list[str]) -> list[str]:
-        engine = await self._ensure_engine()
-        # 로컬 보조 모델은 한 번에 한 요청만 처리해 메모리 경합을 막습니다.
-        async with self._translate_lock:
-            return await engine.translate_batch(texts)
-
-    async def aclose(self) -> None:
-        engine = self._engine
-        self._engine = None
-        if engine is None:
-            return
-        close = getattr(engine, "aclose", None)
-        if close is None:
-            return
-        try:
-            await close()
-        except Exception as exc:
-            logger.warning("%s 엔진 정리 실패(무시): %s", self.label, exc)
-
-
-def create_translation_fallback_engine(
-    src_lang: str,
-    tgt_lang: str,
-    config: dict | None = None,
-    glossary: list[GlossaryEntry] | None = None,
-) -> TranslationEngine | None:
-    """짧은 고유명사·모호한 줄을 문맥으로 재번역할 보조 엔진.
-
-    이 엔진은 주 경로가 아니라 안전망입니다. 주 번역 배치가 통째로 실패했을
-    때 대신 번역하고, 짧은 고유명사를 원문 그대로 남긴 줄에 앞뒤 문맥을
-    붙여 다시 번역합니다. 그래서 "평소에는 필요 없다" 는 이유로 없애면
-    안 됩니다. 대신 필요하지 않을 때는 만들지 않도록 지연 생성합니다.
-    """
-    config = config or {}
-    if tgt_lang not in {"ja", "ko"}:
-        return None
-
-    active_translation_engine = config.get("translation_engine", settings.translation_engine)
-    opencode_api_key = (config.get("opencode_go_api_key", settings.opencode_go_api_key) or "").strip()
-    if active_translation_engine == "opencode_go" and opencode_api_key:
-        opencode_model = config.get("opencode_go_review_model", settings.opencode_go_review_model)
-        opencode_base_url = config.get("opencode_go_base_url", settings.opencode_go_base_url)
-        opencode_timeout = config.get("opencode_go_timeout_seconds", settings.opencode_go_timeout_seconds)
-
-        def _opencode_factory() -> TranslationEngine:
-            from ..translation.opencode_go import OpenCodeGoTranslationEngine
-
-            return OpenCodeGoTranslationEngine(
-                api_key=opencode_api_key,
-                base_url=opencode_base_url,
-                model=opencode_model,
-                timeout_seconds=opencode_timeout,
-                src_lang=src_lang,
-                tgt_lang=tgt_lang,
-                glossary=glossary,
-                session_id="jimaku-translation-fallback",
-            )
-
-        return LazyTranslationFallbackEngine(
-            _opencode_factory,
-            model=opencode_model,
-            label="OpenCode Go 보조",
-        )
-
-    if settings.cloud_only:
-        return None
-
-    # 이 엔진은 번역 단계 전용 교정 모델입니다. review_engine 설정은
-    # 교정 단계가 이미 따로 쓰므로 여기서는 로컬 Gemma 를 그대로 씁니다.
-    # 예전 코드는 review_engine 을 읽고 곧바로 "ollama" 로 덮어써서,
-    # 설정값을 읽은 것처럼 보이면서 아무 영향도 주지 않았습니다.
-    timeout_seconds = config.get("ollama_timeout_seconds", settings.ollama_timeout_seconds)
-    model = config.get("ollama_review_model", settings.ollama_review_model)
-    base_url = config.get("ollama_base_url", settings.ollama_base_url)
-
-    def _factory() -> TranslationEngine:
-        from ..translation.ollama import OllamaTranslationEngine
-
-        return OllamaTranslationEngine(
-            base_url=base_url,
-            model=model,
-            timeout_seconds=timeout_seconds,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            glossary=glossary,
-        )
-
-    return LazyTranslationFallbackEngine(
-        _factory,
-        model=model,
-        label="로컬 교정" if tgt_lang == "ja" else "로컬 보조",
-    )
 
 
 def _cue_count(path: Path) -> int | None:
@@ -415,38 +194,21 @@ def validate_translation_artifacts(
         except Exception as exc:
             logger.warning("자막 자체 복구 실패(게이트로 계속): %s", exc)
 
-    # 타임라인을 원본(KO)에 맞춥니다. 위 복구는 번역본의 겹침만 고치는데,
-    # 원본이 겹친 채로면 KO 와 JA 의 시간이 어긋나 게이트가 항상 실패합니다.
-    # 실제로 2시간 회차가 "타임라인 불일치 59개" 로 여기서 끝났습니다.
-    # 순서가 중요합니다: 원본을 먼저 정규화하고, 그 결과를 번역본에 채택합니다.
-    # 더빙 자막은 원본과 같은 타이밍이어야 하므로 개수만 같으면 안전합니다.
+    # Even overlapping source cues must keep their exact timing. Only edit the derived track.
+    from ..subtitle_quality import adopt_reference_timeline
+    from ...utils.files import atomic_write_text
+    src_content = source_path.read_text(encoding="utf-8")
+    tgt_content = translated_path.read_text(encoding="utf-8")
     try:
-        from ..subtitle_quality import adopt_reference_timeline, normalize_timeline
-
-        src_content = source_path.read_text(encoding="utf-8")
-        tgt_content = translated_path.read_text(encoding="utf-8")
-        src_subs = list(srt.parse(_strip_srt_metadata_header(src_content)))
-        tgt_subs = list(srt.parse(_strip_srt_metadata_header(tgt_content)))
-        if src_subs and len(src_subs) == len(tgt_subs):
-            src_subs, src_fixed = normalize_timeline(src_subs)
-            tgt_subs, tgt_fixed = adopt_reference_timeline(tgt_subs, src_subs)
-            if src_fixed or tgt_fixed:
-                from ...utils.files import atomic_write_text
-
-                if src_fixed:
-                    atomic_write_text(source_path, preserve_srt_metadata(src_content, srt.compose(src_subs, reindex=False)))
-                atomic_write_text(translated_path, preserve_srt_metadata(tgt_content, srt.compose(tgt_subs, reindex=False)))
-                logger.warning(
-                    "타임라인 정렬: 원본 겹침 %d개 정리, 번역본 %d개를 원본에 맞춤",
-                    src_fixed, tgt_fixed,
-                )
-        else:
-            logger.warning(
-                "타임라인 정렬을 건너뜁니다: 원본 %d개 vs 번역본 %d개",
-                len(src_subs), len(tgt_subs),
-            )
-    except Exception as exc:
-        logger.warning("타임라인 정렬 실패(게이트로 계속): %s", exc)
+        source_cues = list(srt.parse(_strip_srt_metadata_header(src_content)))
+        translated_cues = list(srt.parse(_strip_srt_metadata_header(tgt_content)))
+        aligned, changed = adopt_reference_timeline(translated_cues, source_cues)
+        if changed:
+            atomic_write_text(translated_path, preserve_srt_metadata(
+                tgt_content, srt.compose(aligned, reindex=False)
+            ))
+    except srt.SRTParseError as exc:
+        raise SubtitleQualityError("잘못된 SRT 형식입니다.") from exc
 
     try:
         source_subs = list(srt.parse(_strip_srt_metadata_header(
@@ -484,7 +246,7 @@ def validate_translation_artifacts(
         source_text = re.sub(r"[\s\W_]+", "", source.content).casefold()
         translated_text = re.sub(r"[\s\W_]+", "", translated.content).casefold()
         source_has_hangul = bool(re.search(r"[가-힣ㄱ-ㅎㅏ-ㅣ]", source.content))
-        if source_has_hangul and source_text and source_text == translated_text:
+        if target_lang != "ko" and source_has_hangul and source_text and source_text == translated_text:
             untranslated_count += 1
             untranslated_indexes.append(translated.index)
         if re.search(r"[가-힣ㄱ-ㅎㅏ-ㅣ]", translated.content):
