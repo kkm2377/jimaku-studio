@@ -4,9 +4,10 @@
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
 
+[![CI](https://github.com/kkm2377/jimaku-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/kkm2377/jimaku-studio/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Version](https://img.shields.io/badge/Version-2.1.0-emerald.svg)
-![Tests](https://img.shields.io/badge/Tests-1%2C300%2B%20passing-brightgreen.svg)
+![Tests](https://img.shields.io/badge/Tests-1%2C290%2B%20passing-brightgreen.svg)
 ![Platform](https://img.shields.io/badge/Apple%20Silicon-MLX%20%2B%20Ollama-black.svg)
 
 ---
