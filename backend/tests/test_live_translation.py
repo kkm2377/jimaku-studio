@@ -418,7 +418,7 @@ class LiveTranslationApiTests(unittest.TestCase):
         engine = KoreanFakeEngine()
         body = {
             "service": "prime",
-            "video_id": "0N0UIDC97RNB00NAZRMYK66CO1",
+            "video_id": "0N0PRIMEVIDEO01",
             "title": "The Running Man",
             "source_language": "ja",
             "target_language": "ko",
@@ -445,18 +445,18 @@ class LiveTranslationApiTests(unittest.TestCase):
             patch.object(live_translation, "_create_engines", return_value=(engine, None)),
         ):
             done = asyncio.run(scenario())
-            self.assertEqual(done["job_id"], "prime_0N0UIDC97RNB00NAZRMYK66CO1_ja_ko")
+            self.assertEqual(done["job_id"], "prime_0N0PRIMEVIDEO01_ja_ko")
             self.assertEqual(done["service"], "prime")
             self.assertEqual(done["target_language"], "ko")
             self.assertEqual([cue.content for cue in srt.parse(done["content"])], ["안녕하세요.", "감사합니다."])
 
-            session = recording._sessions["live_prime_0N0UIDC97RNB00NAZRMYK66CO1_ja_ko"]
+            session = recording._sessions["live_prime_0N0PRIMEVIDEO01_ja_ko"]
             self.assertEqual(
                 session["url"],
-                "https://www.primevideo.com/detail/0N0UIDC97RNB00NAZRMYK66CO1",
+                "https://www.primevideo.com/detail/0N0PRIMEVIDEO01",
             )
-            self.assertTrue((store.root / "subtitles" / "ko" / "live_prime_0N0UIDC97RNB00NAZRMYK66CO1_ja_ko.srt").exists())
-            self.assertTrue((store.root / "subtitles" / "ja" / "live_prime_0N0UIDC97RNB00NAZRMYK66CO1_ja_ko.srt").exists())
+            self.assertTrue((store.root / "subtitles" / "ko" / "live_prime_0N0PRIMEVIDEO01_ja_ko.srt").exists())
+            self.assertTrue((store.root / "subtitles" / "ja" / "live_prime_0N0PRIMEVIDEO01_ja_ko.srt").exists())
             self.assertTrue(live_translation.is_valid_job_id(done["job_id"]))
 
             unchanged = self.client.get(
