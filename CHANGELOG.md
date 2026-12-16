@@ -7,6 +7,7 @@ Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATC
 
 ### Breaking Changes
 - The public app is file-first. Browser tab recording, service-specific streaming integrations, billing-console tools and Drive archives are removed.
+- The optional v2.1.x Cohere Transcribe 2 hybrid MLX path (`mlx-audio`) is omitted in v3.0.0 to keep local installation lean; local speech recognition uses MLX Whisper (`large-v3-turbo`) or `faster-whisper`.
 - Use the explicit local or API configuration mode. API chat translation/review does not supply audio timestamps. Legacy client settings and automation routes are not migrated.
 - The extension is an opt-in SRT viewer for the tab the user clicks. No persistent host access or browser-to-backend connection.
 - The default web listener is loopback; configure LAN access separately. Legacy login and screen-based launch wrappers are retired.
