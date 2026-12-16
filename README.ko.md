@@ -44,7 +44,7 @@ cp backend/.env.example backend/.env
 git clone https://github.com/kkm2377/jimaku-studio.git
 cd jimaku-studio/backend
 python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-ai.txt
 cp .env.ai.example .env
 
 ollama pull translategemma:12b

@@ -95,7 +95,7 @@ cd jimaku-studio
 cd backend
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-ai.txt
 cp .env.ai.example .env
 
 # Pull local Ollama models
