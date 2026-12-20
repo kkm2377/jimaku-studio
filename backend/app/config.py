@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     openai_api_base_url: str = ""
     openai_api_key: str = Field(default="", repr=False)
     openai_model: str = ""
+    openai_reasoning_effort: str = ""
     openai_timeout_seconds: int = 120
     google_cloud_speech_project: str = ""
     google_cloud_speech_credentials: str = ""

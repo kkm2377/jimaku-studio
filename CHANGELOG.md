@@ -3,6 +3,13 @@
 All notable changes to **Jimaku Studio** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [3.0.1] - 2026-12-20
+
+### Added & Improved
+- Optional `OPENAI_REASONING_EFFORT` (omitted from Chat Completions payload unless explicitly set; recommended `low` when connecting local reasoning servers such as Meta Muse Glimmer 1.5 via `muse-inference`).
+- Bounded single retry for transient local loopback server errors (`500`/`502`/`503`/`504` on `127.0.0.1`/`localhost`/`::1` only) with a per-engine retry budget (5 retries max). Never retries remote/billable endpoints, never retries `429`/`401`/`403`/`400`/`404`, and never switches providers.
+- Pre-flight `GET /v1/models` check for loopback OpenAI-compatible servers so unreachable servers or missing models are reported before starting a job.
+
 ## [3.0.0] - 2026-12-17
 
 ### Breaking Changes

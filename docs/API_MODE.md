@@ -10,6 +10,8 @@ Start with the API setup: `bash setup_jimaku.sh api`. Keep your keys in `backend
     OPENAI_API_BASE_URL=https://api.openai.com/v1
     OPENAI_API_KEY=
     OPENAI_MODEL=
+    # Optional: sent only when explicitly set (e.g. low)
+    OPENAI_REASONING_EFFORT=
 
 Fill in your provider's API key and an exact model ID supporting text Chat Completions. Use the **base URL only**, not the final `/chat/completions` route. An OpenAI-compatible API is a translation/review connection here, not a timed speech-recognition engine. Remote providers require HTTPS. A local LM Studio listener may use HTTP on loopback and can omit the key when its own server allows unauthenticated requests. Keep LM Studio local as well.
 
@@ -20,6 +22,7 @@ Fill in your provider's API key and an exact model ID supporting text Chat Compl
 | [Together](https://docs.together.ai/docs/inference/openai-compatibility) | `https://api.together.ai/v1` |
 | [Groq](https://console.groq.com/docs/openai) | `https://api.groq.com/openai/v1` |
 | [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) | `http://127.0.0.1:1234/v1` |
+| [muse-inference (Muse Glimmer 1.5)](https://github.com/meta-models/muse-inference) | `http://127.0.0.1:8088/v1` (set `OPENAI_REASONING_EFFORT=low`) |
 
 Model IDs, billing, limits and JSON-like response quality depend on your account and model. These examples describe the provider interfaces, not live end-to-end certification. Each job that uses a remote provider may incur charges. For optional Korean→Japanese review via the same API, select the OpenAI-compatible translation engine and enable the optional review in the studio after confirming cost. NMT jobs do not use an automatic review fallback.
 

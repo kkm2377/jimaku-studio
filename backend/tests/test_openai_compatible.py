@@ -207,3 +207,91 @@ def test_failed_api_job_resumes_from_saved_cue_without_rebilling_prior_batch(tmp
     assert [cue.content for cue in cues] == ["こんにちは", "ありがとうございます"]
     for before, after in zip(srt.parse(original), cues, strict=True):
         assert (before.index, before.start, before.end) == (after.index, after.start, after.end)
+
+
+def test_reasoning_effort_is_sent_only_when_explicitly_set():
+    with pytest.raises(OpenAIError, match="OPENAI_REASONING_EFFORT"):
+        validate_config(settings(openai_reasoning_effort="low\nInjected"))
+
+    engine = OpenAITranslationEngine(settings(openai_reasoning_effort="low"))
+    captured = {}
+
+    def handler(request):
+        captured["body"] = json.loads(request.content)
+        return answer("0|こんにちは")
+
+    assert run(engine, handler, engine.translate_batch(["안녕하세요"])) == ["こんにちは"]
+    assert captured["body"]["reasoning_effort"] == "low"
+
+
+def test_transient_5xx_retries_once_within_budget_and_never_retries_429_or_401(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr("app.services.openai_client.asyncio.sleep", AsyncMock())
+
+    # Loopback retries HTTP 500 once and succeeds
+    local_engine = OpenAITranslationEngine(
+        settings(openai_api_base_url="http://127.0.0.1:8088/v1", openai_api_key="")
+    )
+    local_calls = []
+
+    def local_handler(request):
+        local_calls.append(request)
+        if len(local_calls) == 1:
+            return httpx.Response(500)
+        return answer("0|OK")
+
+    assert run(local_engine, local_handler, local_engine.translate_batch(["hi"])) == ["OK"]
+    assert len(local_calls) == 2
+    assert local_engine._retry_budget == 4
+
+    # Loopback stops retrying when retry budget is 0
+    budget_engine = OpenAITranslationEngine(
+        settings(openai_api_base_url="http://127.0.0.1:8088/v1", openai_api_key="")
+    )
+    budget_engine._retry_budget = 0
+    budget_calls = []
+
+    def budget_handler(request):
+        budget_calls.append(request)
+        return httpx.Response(503)
+
+    with pytest.raises(FatalTranslationError, match="503"):
+        run(budget_engine, budget_handler, budget_engine.translate_batch(["hi"]))
+    assert len(budget_calls) == 1
+
+    # Remote/billable endpoints never retry (including 503/500/401/429)
+    for code in (401, 429, 500, 503):
+        eng = OpenAITranslationEngine(settings())
+        seen = []
+
+        def h(request, _code=code, _seen=seen):
+            _seen.append(request)
+            return httpx.Response(_code)
+
+        with pytest.raises(FatalTranslationError, match=str(code)):
+            run(eng, h, eng.translate_batch(["hi"]))
+        assert len(seen) == 1
+
+
+def test_probe_local_openai_models(monkeypatch):
+    from unittest.mock import MagicMock
+    from app.services.openai_client import probe_local_openai_models
+
+    remote_cfg = validate_config(settings())
+    assert probe_local_openai_models(remote_cfg) == ""
+
+    local_cfg = validate_config(settings(openai_api_base_url="http://127.0.0.1:8088/v1", openai_api_key="", openai_model="glimmer_1_5"))
+    ok_resp = httpx.Response(200, json={"data": [{"id": "glimmer_1_5"}]})
+    miss_resp = httpx.Response(200, json={"data": [{"id": "other-model"}]})
+
+    mock_client = MagicMock()
+    mock_client.__enter__.return_value.get.return_value = ok_resp
+    monkeypatch.setattr("app.services.openai_client.httpx.Client", lambda **kw: mock_client)
+    assert probe_local_openai_models(local_cfg) == ""
+
+    mock_client.__enter__.return_value.get.return_value = miss_resp
+    assert "glimmer_1_5" in probe_local_openai_models(local_cfg)
+
+    mock_client.__enter__.return_value.get.side_effect = httpx.ConnectError("down")
+    assert "연결할 수 없습니다" in probe_local_openai_models(local_cfg)

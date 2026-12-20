@@ -73,7 +73,7 @@ def check_tracks(client, job, count):
 
 
 def test_defaults_home_readiness_and_health(client):
-    assert client.get("/api/health").json() == {"status": "ok", "version": "3.0.0"}
+    assert client.get("/api/health").json() == {"status": "ok", "version": "3.0.1"}
     assert client.get("/video").status_code == 200
     body = client.get(API).json()
     assert body["mode"] == "local" and body["translation"]["ready"]
@@ -117,6 +117,7 @@ def test_chat_only_rejects_media_in_api_mode(client, monkeypatch):
     monkeypatch.setattr(settings, "translation_engine", "openai")
     monkeypatch.setattr(settings, "openai_model", "local-model")
     monkeypatch.setattr(settings, "openai_api_base_url", "http://127.0.0.1:1234/v1")
+    monkeypatch.setattr(engines, "probe_local_openai_models", lambda _cfg: "")
     assert client.get(API).json()["translation"]["ready"]
     response = submit(client, "movie.mp4", b"media", kind="media", expected_mode="api")
     assert response.status_code == 409 and response.json()["detail"] == engines.NO_STT

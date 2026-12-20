@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -9,6 +11,16 @@ import httpx
 
 if TYPE_CHECKING:
     from ..config import Settings
+
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+_REASONING_EFFORT_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_LOCAL_RETRY_STATUSES = {500, 502, 503, 504}
+_RETRY_DELAY_SECONDS = 1.5
+_DEFAULT_RETRY_BUDGET = 5
+
+
+def is_loopback_host(host: str | None) -> bool:
+    return (host or "").strip().lower() in _LOOPBACK_HOSTS
 
 
 class OpenAIError(RuntimeError):
@@ -21,6 +33,7 @@ class ChatConfig:
     model: str
     api_key: str = field(repr=False)
     timeout: int
+    reasoning_effort: str = ""
 
 
 def validate_config(settings: Settings) -> ChatConfig:
@@ -56,9 +69,35 @@ def validate_config(settings: Settings) -> ChatConfig:
         raise OpenAIError("OPENAI_API_KEY 형식을 확인하세요.")
     if not model or not model.isprintable():
         raise OpenAIError("OPENAI_MODEL에 채팅 모델 ID를 설정하세요.")
+    reasoning_effort = (getattr(settings, "openai_reasoning_effort", "") or "").strip()
+    if reasoning_effort and not _REASONING_EFFORT_RE.fullmatch(reasoning_effort):
+        raise OpenAIError("OPENAI_REASONING_EFFORT 형식을 확인하세요 (예: low, medium, high, none).")
     if settings.openai_timeout_seconds <= 0:
         raise OpenAIError("OPENAI_TIMEOUT_SECONDS는 양수여야 합니다.")
-    return ChatConfig(str(url), model, key, settings.openai_timeout_seconds)
+    return ChatConfig(str(url), model, key, settings.openai_timeout_seconds, reasoning_effort)
+
+
+def probe_local_openai_models(config: ChatConfig, timeout_seconds: float = 2.0) -> str:
+    """루프백 OpenAI 호환 서버의 가용성 및 모델 존재 여부를 사전 점검합니다."""
+    host = httpx.URL(config.base_url).host
+    if not is_loopback_host(host):
+        return ""
+    headers = {"Authorization": f"Bearer {config.api_key}"} if config.api_key else {}
+    try:
+        with httpx.Client(timeout=httpx.Timeout(timeout_seconds, connect=1.5), trust_env=False) as client:
+            response = client.get(f"{config.base_url}/models", headers=headers, follow_redirects=False)
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return "로컬 OpenAI 호환 서버에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요."
+    if not response.is_success:
+        return f"로컬 OpenAI 호환 서버 상태 확인 실패 (HTTP {response.status_code})."
+    try:
+        items = response.json().get("data") or []
+    except (ValueError, AttributeError):
+        return ""
+    ids = {str(item["id"]) for item in items if isinstance(item, dict) and item.get("id")}
+    if ids and config.model not in ids:
+        return f"로컬 OpenAI 호환 서버에 모델 '{config.model}'이 없습니다."
+    return ""
 
 
 def _content(response: httpx.Response) -> str:
@@ -92,6 +131,7 @@ class OpenAITransport:
 
     _chat_config: ChatConfig
     _client: httpx.AsyncClient | None
+    _retry_budget: int = _DEFAULT_RETRY_BUDGET
 
     async def chat_completion_async(
         self, messages: list[dict[str, str]], max_tokens: int = 4096,
@@ -106,17 +146,36 @@ class OpenAITransport:
         # Current OpenAI reasoning models no longer accept legacy max_tokens.
         host = httpx.URL(config.base_url).host
         limit = "max_completion_tokens" if host == "api.openai.com" else "max_tokens"
-        try:
-            response = await self._client.post(
-                f"{config.base_url}/chat/completions",
-                headers=headers,
-                json={"model": config.model, "messages": messages, limit: min(max_tokens, 4096)},
-                follow_redirects=False,
-            )
-        except httpx.TimeoutException:
-            raise OpenAIError("채팅 API 응답 시간이 초과되었습니다.") from None
-        except (httpx.HTTPError, httpx.InvalidURL):
-            raise OpenAIError("채팅 API에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.") from None
+        payload: dict[str, object] = {
+            "model": config.model,
+            "messages": messages,
+            limit: min(max_tokens, 4096),
+        }
+        if config.reasoning_effort:
+            payload["reasoning_effort"] = config.reasoning_effort
+        retryable = _LOCAL_RETRY_STATUSES if is_loopback_host(host) else ()
+
+        for attempt in range(2):
+            try:
+                response = await self._client.post(
+                    f"{config.base_url}/chat/completions",
+                    headers=headers,
+                    json=payload,
+                    follow_redirects=False,
+                )
+            except httpx.TimeoutException:
+                raise OpenAIError("채팅 API 응답 시간이 초과되었습니다.") from None
+            except (httpx.HTTPError, httpx.InvalidURL):
+                raise OpenAIError("채팅 API에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.") from None
+            if (
+                attempt == 0
+                and response.status_code in retryable
+                and getattr(self, "_retry_budget", _DEFAULT_RETRY_BUDGET) > 0
+            ):
+                self._retry_budget = getattr(self, "_retry_budget", _DEFAULT_RETRY_BUDGET) - 1
+                await asyncio.sleep(_RETRY_DELAY_SECONDS)
+                continue
+            break
         if not response.is_success:
             hint = {
                 401: "인증 키를 확인하세요.",

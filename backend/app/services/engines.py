@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from ..config import settings
 from .glossary import parse_glossary
-from .openai_client import OpenAIError, validate_config
+from .openai_client import OpenAIError, probe_local_openai_models, validate_config
 from .translation.ollama import OllamaTranslationEngine, get_ollama_models_status
 
 NO_STT = "채팅 API만으로는 타임스탬프 자막 추출 불가 — 로컬 Whisper를 켜거나 기존 .srt 번역 모드를 사용하세요"
@@ -76,7 +76,8 @@ def _text_status():
         except OpenAIError as exc:
             stage = _engine(name, settings.openai_model, str(exc))
         else:
-            stage = _engine(name, config.model)
+            reason = probe_local_openai_models(config)
+            stage = _engine(name, config.model, reason)
         return stage, stage
     ready = _google_ready(settings.google_cloud_translation_project, settings.google_cloud_translation_credentials)
     reason = "" if ready else "Google Cloud Translation 프로젝트와 인증 파일을 설정하세요."
