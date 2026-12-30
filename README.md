@@ -1,8 +1,8 @@
-# Jimaku Studio 3.0
+# Jimaku Studio 3.1
 
 **Turn a video or audio file into timed subtitles, or translate an existing SRT without changing its timing.** Korean → Japanese is the main workflow. The web studio works without a browser extension.
 
-[한국어](README.ko.md) · [日本語](README.ja.md) · [Changes](CHANGELOG.md)
+[Step-by-step Tutorial](docs/TUTORIAL.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Changes](CHANGELOG.md)
 
 ![Jimaku Studio 3.0 Web Studio](docs/images/studio-dark.png)
 
@@ -19,19 +19,21 @@
 
 | | Free local AI (default) | API mode (explicit opt-in) |
 |---|---|---|
-| Speech to subtitles | MLX Whisper large-v3-turbo on Apple Silicon; faster-whisper is a separate option | Google Cloud Speech-to-Text V2, a deliberately enabled local Whisper engine, or no speech engine for SRT-only work |
-| Translation | Ollama TranslateGemma; optional Gemma 4 review | OpenAI-compatible chat API or Google Cloud Translation NMT; optional compatible chat review for Korean → Japanese |
+| Speech to subtitles | `STT_ENGINE=auto`: MLX Whisper on Apple Silicon, `faster-whisper` on Windows/Linux/Intel Mac | Google Cloud Speech-to-Text V2, a deliberately enabled local Whisper engine, or no speech engine for SRT-only work |
+| Translation | Single Ollama model `gemma4:12b` for translation and optional review (`translategemma:12b` optional) | OpenAI-compatible chat API or Google Cloud Translation NMT; optional compatible chat review for Korean → Japanese |
 | Data and costs | Source and text stay on your machine; no API charges. First model downloads need time, space and internet. | Chosen services receive speech audio and/or subtitle text as required and may charge. No fallback from local processing. |
 
 ## Quick start
 
 Use Python 3.11 (or install uv) and a media pipeline with FFmpeg support. Use files you have permission to process.
 
-**Local / Apple Silicon**
+**Local (macOS / Linux / Windows)**
 
-1. Install [Ollama](https://ollama.com/download), open it (or run `ollama serve`), and run `ollama pull translategemma:12b`. Pull `gemma4:12b` only if enabling AI review.
-2. In the repository root, run `bash setup_jimaku.sh local` and then `bash start_jimaku.sh`.
-3. Open [the web studio](http://127.0.0.1:8000/video). The default loopback listener is local to this computer. An explicit LAN bind is an advanced option for trusted networks only, not an internet-facing setup.
+1. Install [Ollama](https://ollama.com/download), open it (or run `ollama serve`), and run `ollama pull gemma4:12b`.
+2. From the repository root (add `--with-preprocess` / `-WithPreprocess` only if you need optional Demucs/VAD):
+   - macOS / Linux: `bash setup_jimaku.sh local` then `bash start_jimaku.sh`
+   - Windows (PowerShell): `.\setup_jimaku.ps1 local` then `.\start_jimaku.ps1`
+3. Open [the web studio](http://127.0.0.1:8000/video) and try the built-in **3-step guide** with the 10-second sample SRT. Full walkthrough: [English Tutorial](docs/TUTORIAL.md).
 
 **API mode**
 

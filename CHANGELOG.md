@@ -3,6 +3,15 @@
 All notable changes to **Jimaku Studio** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [3.1.0] - 2026-12-31
+
+### Added & Improved
+- Cross-platform `STT_ENGINE=auto` default: selects `mlx` (MLX Whisper) on Apple Silicon (`Darwin` + `arm64`) and `local` (`faster-whisper`) on Windows, Linux, and Intel Macs automatically.
+- Simplified default local Ollama setup to a single model (`gemma4:12b` for both translation and optional review). Dedicated `translategemma:12b` remains configurable via `OLLAMA_TRANSLATION_MODEL`.
+- Split heavy audio preprocessing packages (`torch`, `torchaudio`, `soundfile`, `demucs`) into optional `backend/requirements-preprocess.txt`; install only when needed via `--with-preprocess` (or `-WithPreprocess` on Windows).
+- Added native Windows PowerShell scripts (`setup_jimaku.ps1`, `start_jimaku.ps1`) with safe `.env` parsing and browser auto-open (`-NoBrowser` opt-out).
+- Added a two-layer onboarding experience: a collapsible 3-step guide in `/video` (engine check + copyable pull command, 10-second sample SRT trial via `GET /api/studio/example-srt`, playback tips) and full step-by-step tutorials in Korean (`docs/TUTORIAL.ko.md`), English (`docs/TUTORIAL.md`), and Japanese (`docs/TUTORIAL.ja.md`).
+
 ## [3.0.1] - 2026-12-20
 
 ### Added & Improved

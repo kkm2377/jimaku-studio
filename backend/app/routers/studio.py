@@ -12,7 +12,7 @@ from typing import Literal
 
 import aiofiles
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from ..config import settings
 from ..services import engines, pipeline
@@ -138,6 +138,14 @@ def _enqueue(directory, job, background):
 @router.get("")
 def capabilities():
     return engines.status()
+
+
+@router.get("/example-srt", response_class=PlainTextResponse)
+def example_srt():
+    path = Path(__file__).resolve().parents[3] / "examples" / "hello.ko.srt"
+    if path.is_symlink() or not path.is_file():
+        raise HTTPException(404, "샘플 SRT 파일을 찾을 수 없습니다.")
+    return PlainTextResponse(path.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
 
 
 @router.post("/jobs", status_code=202)

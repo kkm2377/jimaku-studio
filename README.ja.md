@@ -1,8 +1,8 @@
-# Jimaku Studio 3.0
+# Jimaku Studio 3.1
 
 **動画・音声からタイムコード付き字幕を作成し、既存の SRT はタイミングを保ったまま翻訳できます。** 韓国語から日本語への翻訳を主な用途として設計しています。Chrome 拡張なしで Web スタジオをご利用いただけます。
 
-[English](README.md) · [한국어](README.ko.md) · [変更履歴](CHANGELOG.md)
+[チュートリアル（初めての方へ）](docs/TUTORIAL.ja.md) · [English](README.md) · [한국어](README.ko.md) · [変更履歴](CHANGELOG.md)
 
 ![Jimaku Studio 3.0 Web スタジオ](docs/images/studio-dark.png)
 
@@ -19,19 +19,21 @@
 
 | | 無料ローカル AI（既定） | API モード（明示的に選択） |
 |---|---|---|
-| 音声認識 | Apple Silicon の MLX Whisper large-v3-turbo。faster-whisper も選択可 | Google Cloud Speech-to-Text V2、またはインストール済みのローカル Whisper。SRT のみなら不要 |
-| 翻訳・校正 | Ollama TranslateGemma + 任意の Gemma 4 校正 | OpenAI 互換チャット API または Google Cloud Translation NMT。韓国語→日本語は互換 API による任意の校正が可能 |
+| 音声認識 | `STT_ENGINE=auto`: Apple Silicon は MLX Whisper、Windows/Linux/Intel Mac は `faster-whisper` を自動選択 | Google Cloud Speech-to-Text V2、またはインストール済みのローカル Whisper。SRT のみなら不要 |
+| 翻訳・校正 | Ollama `gemma4:12b` 1 本で翻訳・任意校正に対応（`translategemma:12b` も指定可） | OpenAI 互換チャット API または Google Cloud Translation NMT。韓国語→日本語は互換 API による任意の校正が可能 |
 | データ・料金 | 処理は端末内。API 料金なし。最初のモデル取得には時間と容量が必要です。 | 選んだ事業者に音声や字幕テキストを送信し、料金がかかる場合があります。ローカルから自動で切り替わることはありません。 |
 
 ## インストール
 
 Python 3.11 または uv を用意し、処理する権限のあるファイルをご使用ください。
 
-**無料ローカル / Apple Silicon**
+**無料ローカル（macOS / Linux / Windows）**
 
-1. [Ollama](https://ollama.com/download) を起動し、`ollama pull translategemma:12b` を実行します。任意の校正機能を使う場合は `ollama pull gemma4:12b` も実行します。
-2. リポジトリのルートで `bash setup_jimaku.sh local`（requirements-ai.txt を使用）、次に `bash start_jimaku.sh` を実行します。
-3. [Web スタジオ](http://127.0.0.1:8000/video) を開きます。既定では同じ端末からのみ接続できます。
+1. [Ollama](https://ollama.com/download) を起動し、`ollama pull gemma4:12b` を 1 回実行します。
+2. リポジトリのルートで実行します（任意の Demucs/VAD が必要な場合のみ `--with-preprocess` / `-WithPreprocess` を付与）。
+   - macOS / Linux: `bash setup_jimaku.sh local` → `bash start_jimaku.sh`
+   - Windows（PowerShell）: `.\setup_jimaku.ps1 local` → `.\start_jimaku.ps1`
+3. [Web スタジオ](http://127.0.0.1:8000/video) の **3 ステップ開始ガイド** から 10 秒サンプル SRT を試せます。詳しい手順は [日本語チュートリアル](docs/TUTORIAL.ja.md) を参照してください。
 
 **API モード**
 

@@ -1,0 +1,6 @@
+# 선택 사항: VAD / 보컬 분리(Demucs) 전처리를 사용할 때만 설치합니다.
+# 기본 설치: ./setup_jimaku.sh local --with-preprocess (Windows: .\setup_jimaku.ps1 local -WithPreprocess)
+torch>=2.0.0
+torchaudio>=2.0.0
+soundfile>=0.12.0
+demucs>=4.0.0

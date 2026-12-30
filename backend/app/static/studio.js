@@ -167,6 +167,42 @@ function mount() {
     try { localStorage.setItem('jimaku.theme', $('theme').value); } catch { /* Session only. */ }
   });
 
+  try {
+    if (localStorage.getItem('jimaku_onboarding_collapsed') === 'true') $('onboarding').open = false;
+  } catch { /* Private browsing can disable local storage. */ }
+  listen('onboarding', 'toggle', () => {
+    try { localStorage.setItem('jimaku_onboarding_collapsed', String(!$('onboarding').open)); } catch { /* Session only. */ }
+  });
+
+  function updateOnboarding() {
+    let message = '';
+    let command = '';
+    if (!config) {
+      message = '서버에 연결할 수 없습니다. start_jimaku.sh 또는 start_jimaku.ps1로 실행한 뒤 새로 고침하세요.';
+    } else if (config.mode === 'local') {
+      if (!config.translation.ready) {
+        const reason = config.translation.reason || 'Ollama 번역 모델을 준비하세요.';
+        if (reason.startsWith('ollama pull ')) {
+          message = 'Ollama 번역 모델을 한 번 내려받으면 바로 시작할 수 있습니다.';
+          command = reason;
+        } else {
+          message = reason;
+        }
+      } else if (!config.stt.ready) {
+        message = '번역 준비 완료! 기존 SRT 번역은 바로 가능하며, 영상 자막은 로컬 Whisper 설치가 필요합니다.';
+      } else {
+        message = '음성 인식과 번역 엔진이 모두 준비되었습니다.';
+      }
+    } else {
+      if (!config.translation.ready) message = config.translation.reason || 'API 번역 설정을 확인하세요.';
+      else message = 'API 모드 번역 준비 완료.' + (config.stt.ready ? ' 음성 인식도 준비되었습니다.' : ' (SRT 번역 전용)');
+    }
+    $('onboard-engine').textContent = message;
+    $('onboard-cmd').textContent = command;
+    $('onboard-cmd-row').hidden = !command;
+    $('try-example').disabled = busy || loading;
+  }
+
   function engineName(engine) {
     return ENGINES[engine.engine] || engine.engine;
   }
@@ -216,6 +252,7 @@ function mount() {
       $('retry').textContent = !retryAction.retry ? '진행 상태 다시 확인'
         : $('retry').disabled ? '기존 작업의 모드와 엔진을 확인하세요' : '이어서 다시 시도';
     }
+    updateOnboarding();
   }
 
   async function refresh() {
@@ -322,6 +359,35 @@ function mount() {
   listen('preset', 'change', syncForm);
   listen('glossary', 'input', syncForm);
   listen('refresh', 'click', () => { refresh(); loadHistory(); });
+  listen('copy-setup-cmd', 'click', async () => {
+    const cmd = $('onboard-cmd').textContent.trim();
+    if (!cmd) return;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      $('copy-setup-cmd').textContent = '복사됨';
+      setTimeout(() => { $('copy-setup-cmd').textContent = '명령어 복사'; }, 1500);
+    } catch {
+      $('onboard-engine').textContent = '자동 복사를 사용할 수 없습니다. 위 명령어를 직접 복사해 주세요.';
+    }
+  });
+  listen('try-example', 'click', async () => {
+    if (busy || loading) return;
+    try {
+      const response = await fetch(API + '/example-srt', {cache: 'no-store', redirect: 'error'});
+      if (!response.ok) throw new Error('샘플 자막을 불러오지 못했습니다.');
+      const text = await response.text();
+      $('srt').checked = true;
+      chooseKind();
+      $('from').value = 'ko';
+      $('to').value = 'ja';
+      const sample = new File([text], 'hello.ko.srt', {type: 'text/plain'});
+      selectFiles([sample], true);
+      $('start').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest'});
+      if (!$('start').disabled) $('start').focus({preventScroll: true});
+    } catch (error) {
+      show('file-error', error.message || '샘플 자막을 불러오지 못했습니다.');
+    }
+  });
   async function previewFirstCue(url, version) {
     // Read only a small prefix, even if the server ignores Range.
     try {

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import platform
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -40,8 +41,19 @@ def _engine(engine, model, reason=""):
     return dict(engine=engine, model=model, ready=not reason, reason=reason)
 
 
+def resolve_stt_engine(name: str | None = None) -> str:
+    """Resolve STT_ENGINE='auto' to mlx on Apple Silicon or local faster-whisper elsewhere."""
+    selected = settings.stt_engine if name is None else name
+    if selected != "auto":
+        return selected
+    if platform.system() == "Darwin" and platform.machine().lower() in {"arm64", "aarch64"}:
+        if _installed("mlx_whisper") or not _installed("faster_whisper"):
+            return "mlx"
+    return "local"
+
+
 def _speech_status():
-    name = settings.stt_engine
+    name = resolve_stt_engine()
     if name == "google_cloud_speech":
         if settings.jimaku_mode != "api":
             return _engine(name, "chirp_3", LOCAL_ONLY)
@@ -119,21 +131,23 @@ def signature(*, media, review):
     else:
         selected["project"] = settings.google_cloud_translation_project
     if media:
-        selected["speech"] = settings.stt_engine
-        selected["speech_model"] = (settings.google_cloud_speech_project if settings.stt_engine == "google_cloud_speech"
+        resolved = resolve_stt_engine()
+        selected["speech"] = resolved
+        selected["speech_model"] = (settings.google_cloud_speech_project if resolved == "google_cloud_speech"
                                     else settings.whisper_model_size)
     return hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
 
 
 def speech():
-    if settings.stt_engine == "google_cloud_speech":
+    name = resolve_stt_engine()
+    if name == "google_cloud_speech":
         _allow_remote()
         from .stt.google_cloud_speech import GoogleCloudSpeechEngine
         return GoogleCloudSpeechEngine(settings.google_cloud_speech_credentials, settings.google_cloud_speech_project)
-    if settings.stt_engine == "mlx":
+    if name == "mlx":
         from .stt.whisper_mlx import WhisperMLXEngine
         return WhisperMLXEngine(settings.whisper_model_size)
-    if settings.stt_engine == "local":
+    if name == "local":
         from .stt.whisper_local import WhisperLocalEngine
         return WhisperLocalEngine(settings.whisper_model_size)
     raise ValueError(NO_STT)

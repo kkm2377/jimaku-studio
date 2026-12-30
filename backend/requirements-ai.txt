@@ -2,11 +2,8 @@
 -r requirements-core.txt
 faster-whisper>=1.1.0
 mlx-whisper>=0.4.3; platform_system == "Darwin" and platform_machine == "arm64"
-
-# 오디오 전처리 (VAD + 보컬 분리)
-torch>=2.0.0
-torchaudio>=2.0.0
-soundfile>=0.12.0
-demucs>=4.0.0
 huggingface_hub>=0.20.0
 pyyaml>=6.0
+
+# 선택 사항: VAD / 보컬 분리(Demucs) 전처리는 용량이 커서 분리했습니다.
+# 필요한 경우 requirements-preprocess.txt 를 함께 설치하세요 (--with-preprocess).

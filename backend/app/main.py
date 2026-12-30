@@ -11,7 +11,7 @@ from .config import settings
 from .routers.studio import router
 
 HERE = Path(__file__).resolve().parent
-app = FastAPI(title="Jimaku Studio", version="3.0.1")
+app = FastAPI(title="Jimaku Studio", version="3.1.0")
 app.include_router(router)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 

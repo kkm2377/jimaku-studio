@@ -3,7 +3,7 @@
   "minimum_chrome_version": "106",
   "name": "Jimaku Studio · SRT",
   "description": "현재 탭의 HTML 동영상에 직접 선택한 SRT 자막을 표시하고 싱크를 조절합니다.",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "permissions": ["activeTab", "scripting", "storage"],
   "action": {
     "default_title": "Jimaku Studio · SRT 자막",

@@ -10,7 +10,7 @@ case "$JIMAKU_MODE" in
     PYTHON_BIN="$1/.venv-cloud/bin/python"
     STT_ENGINE="${STT_ENGINE:-$(jimaku_read_env "$_JIMAKU_ENV_FILE" STT_ENGINE)}"
     # Explicit hybrid mode needs the full AI environment, not the API-only venv.
-    case "$STT_ENGINE" in mlx|local) PYTHON_BIN="$1/venv/bin/python";; esac
+    case "$STT_ENGINE" in auto|mlx|local) PYTHON_BIN="$1/venv/bin/python";; esac
     ;;
   *) echo "Invalid JIMAKU_MODE: choose local or api." >&2; return 1;;
 esac

@@ -1,8 +1,8 @@
-# Jimaku Studio 3.0
+# Jimaku Studio 3.1
 
 **내 영상·음성에서 타임스탬프가 있는 자막을 만들거나, 기존 자막의 시간을 그대로 두고 번역하세요.** 한국어 → 일본어를 중심으로 설계했고, Chrome 확장 없이 웹 스튜디오만으로 작업할 수 있습니다.
 
-[English](README.md) · [日本語](README.ja.md) · [변경 이력](CHANGELOG.md)
+[튜토리얼 (처음 시작하기)](docs/TUTORIAL.ko.md) · [English](README.md) · [日本語](README.ja.md) · [변경 이력](CHANGELOG.md)
 
 ![Jimaku Studio 3.0 웹 스튜디오](docs/images/studio-dark.png)
 
@@ -19,19 +19,21 @@
 
 | | 무료 로컬 AI (기본값) | API 모드 (직접 선택) |
 |---|---|---|
-| 음성 인식 | Apple Silicon MLX Whisper large-v3-turbo. 별도로 faster-whisper 선택 가능 | Google Cloud Speech-to-Text V2 또는 설치한 로컬 Whisper. SRT 전용이면 STT 없음 |
-| 번역·교정 | Ollama TranslateGemma 번역 + 선택적 Gemma 4 교정 | OpenAI 호환 채팅 또는 Google Cloud NMT 번역 + 선택적 호환 채팅 교정(한국어→일본어) |
+| 음성 인식 | `STT_ENGINE=auto`: Apple Silicon은 MLX Whisper, Windows/Linux/Intel Mac은 `faster-whisper` 자동 선택 | Google Cloud Speech-to-Text V2 또는 설치한 로컬 Whisper. SRT 전용이면 STT 없음 |
+| 번역·교정 | Ollama `gemma4:12b` 1개로 번역·선택적 교정 통합 (원하면 `translategemma:12b` 지정 가능) | OpenAI 호환 채팅 또는 Google Cloud NMT 번역 + 선택적 호환 채팅 교정(한국어→일본어) |
 | 데이터·비용 | 처리 중 원본과 자막은 기기 안에 남고 API 요금은 없습니다. 최초 모델 다운로드는 별도입니다. | 설정에 따라 음성 또는 자막 텍스트가 선택한 사업자에게 전송되며 과금될 수 있습니다. 로컬 실패로 몰래 전환하지 않습니다. |
 
 ## 설치
 
 Python 3.11 또는 uv를 준비하세요. 처리할 권한이 있는 파일만 사용하세요.
 
-**무료 로컬 / Apple Silicon**
+**무료 로컬 (macOS / Linux / Windows)**
 
-1. [Ollama](https://ollama.com/download)를 설치한 뒤 켭니다. 터미널에서 `ollama pull translategemma:12b`. AI 교정을 쓸 때만 `ollama pull gemma4:12b`.
-2. 저장소 루트에서 `bash setup_jimaku.sh local`을 실행합니다. 로컬 모드의 의존성은 **requirements-ai.txt**입니다.
-3. `bash start_jimaku.sh`로 시작해 [웹 스튜디오](http://127.0.0.1:8000/video)를 엽니다. 기본 수신 주소는 자기 기기만 접근하는 127.0.0.1입니다.
+1. [Ollama](https://ollama.com/download)를 설치한 뒤 켭니다. 터미널에서 `ollama pull gemma4:12b` 한 번만 실행하면 번역과 교정을 모두 쓸 수 있습니다.
+2. 저장소 루트에서 실행합니다. (선택형 Demucs/VAD 전처리가 필요할 때만 `--with-preprocess` / `-WithPreprocess`를 붙이세요.)
+   - macOS / Linux: `bash setup_jimaku.sh local` → `bash start_jimaku.sh`
+   - Windows (PowerShell): `.\setup_jimaku.ps1 local` → `.\start_jimaku.ps1`
+3. [웹 스튜디오](http://127.0.0.1:8000/video)의 **3단계 시작 가이드**에서 **샘플 SRT로 10초 체험하기**를 눌러 보세요. 자세한 단계별 안내는 [한국어 튜토리얼](docs/TUTORIAL.ko.md)에 있습니다.
 
 **API 모드**
 

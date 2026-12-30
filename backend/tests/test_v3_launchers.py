@@ -30,6 +30,7 @@ def tree(tmp_path):
     [
         ("", "venv", "127.0.0.1"),
         ("JIMAKU_MODE=api\nSTT_ENGINE=none\n", ".venv-cloud", "127.0.0.1"),
+        ("JIMAKU_MODE=api\nSTT_ENGINE=auto\n", "venv", "127.0.0.1"),
         ("JIMAKU_MODE=api\nSTT_ENGINE=mlx\n", "venv", "127.0.0.1"),
         ("JIMAKU_MODE=local\nHOST='0.0.0.0' # explicit\n", "venv", "0.0.0.0"),
     ],
@@ -89,3 +90,35 @@ def test_setup_api_keeps_existing_env_and_quickstart_uses_core(tree):
     local.write_text("JIMAKU_MODE=local\n")
     subprocess.run(cmd, env=envp, check=True, capture_output=True)
     assert local.read_text() == "JIMAKU_MODE=local\n"
+
+
+def test_setup_local_optional_preprocess_and_windows_scripts(tree):
+    backend = tree / "backend"
+    copy2(ROOT / "setup_jimaku.sh", tree)
+    (backend / ".env.ai.example").write_text("JIMAKU_MODE=local\nSTT_ENGINE=auto\nHOST=127.0.0.1\n")
+    tools = tree / "tools"
+    tools.mkdir()
+    uv = tools / "uv"
+    uv.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+    uv.chmod(0o700)
+    envp = {"PATH": f"{tools}:{os.environ['PATH']}"}
+    base = subprocess.run(["bash", str(tree / "setup_jimaku.sh"), "local"], env=envp, capture_output=True, text=True, check=True)
+    assert "requirements-ai.txt" in base.stdout
+    assert "requirements-preprocess.txt" not in base.stdout
+    extra = subprocess.run(["bash", str(tree / "setup_jimaku.sh"), "local", "--with-preprocess"], env=envp, capture_output=True, text=True, check=True)
+    assert "requirements-preprocess.txt" in extra.stdout
+    bad = subprocess.run(["bash", str(tree / "setup_jimaku.sh"), "api", "--with-preprocess"], env=envp, capture_output=True, text=True)
+    assert bad.returncode == 2
+
+    # Ensure split preprocess requirements and Windows PowerShell launchers exist with safe defaults.
+    preprocess = (BACKEND / "requirements-preprocess.txt").read_text(encoding="utf-8")
+    ai_req = (BACKEND / "requirements-ai.txt").read_text(encoding="utf-8")
+    assert "demucs" in preprocess and "torch" in preprocess
+    assert "demucs" not in ai_req and "torch" not in ai_req
+    setup_ps1 = (ROOT / "setup_jimaku.ps1").read_text(encoding="utf-8")
+    start_ps1 = (ROOT / "start_jimaku.ps1").read_text(encoding="utf-8")
+    assert "WithPreprocess" in setup_ps1 and "requirements-preprocess.txt" in setup_ps1
+    assert "Read-JimakuEnvFile" in start_ps1 and "Invoke-Expression" not in start_ps1
+    assert "STT_ENGINE" in start_ps1 and "NoBrowser" in start_ps1
+    assert "STT_ENGINE=auto" in (BACKEND / ".env.ai.example").read_text(encoding="utf-8")
+    assert "OLLAMA_TRANSLATION_MODEL=gemma4:12b" in (BACKEND / ".env.ai.example").read_text(encoding="utf-8")

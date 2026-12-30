@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     allow_remote_writes: bool = False
     data_dir: Path = BACKEND / "data"
     jimaku_mode: Literal["local", "api"] = "local"
-    stt_engine: Literal["mlx", "local", "google_cloud_speech", "none"] = "mlx"
+    stt_engine: Literal["auto", "mlx", "local", "google_cloud_speech", "none"] = "auto"
     translation_engine: Literal["ollama", "openai", "google_cloud_nmt"] = "ollama"
     whisper_model_size: str = "large-v3-turbo"
     ai_model_downloads_enabled: bool = True
@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     mlx_cache_limit_mb: int = 512
 
     ollama_base_url: str = "http://127.0.0.1:11434"
-    ollama_translation_model: str = "translategemma:12b"
+    ollama_translation_model: str = "gemma4:12b"
     ollama_review_model: str = "gemma4:12b"
     ollama_timeout_seconds: int = 900
     openai_api_base_url: str = ""

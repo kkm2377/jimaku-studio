@@ -39,6 +39,28 @@
       </button>
     </section>
     <div id="connection" class="notice error" role="alert" hidden></div>
+    <details id="onboarding" class="onboarding panel" open>
+      <summary>처음 오셨나요? 3단계 시작 가이드</summary>
+      <ol class="onboard-steps">
+        <li>
+          <strong>엔진 상태 확인</strong>
+          <p id="onboard-engine">엔진 상태를 확인하는 중입니다.</p>
+          <div class="onboard-actions" id="onboard-cmd-row" hidden>
+            <code id="onboard-cmd"></code>
+            <button type="button" id="copy-setup-cmd" class="mini-button">명령어 복사</button>
+          </div>
+        </li>
+        <li>
+          <strong>샘플로 10초 만에 체험하기</strong>
+          <p>버튼을 누르면 짧은 한국어 예제 자막(hello.ko.srt)이 자동 선택됩니다. 시작만 눌러 보세요.</p>
+          <button type="button" id="try-example" class="mini-button">샘플 SRT로 10초 체험하기</button>
+        </li>
+        <li>
+          <strong>완성된 자막 재생하기</strong>
+          <p>내려받은 SRT를 VLC·PotPlayer에 끌어놓거나, Chrome 확장(<code>Jimaku Studio · SRT</code>)으로 동영상 위에 표시하세요.</p>
+        </li>
+      </ol>
+    </details>
     <div class="workspace">
       <form id="studio">
         <fieldset class="panel" id="inputs" aria-label="자막 작업 설정" disabled>
@@ -117,7 +139,7 @@
                 <p>서버의 <code>backend/.env</code>를 수정하고 재시작한 뒤 상단에서 상태를 다시 확인하세요. 키는 브라우저에 입력하지 않습니다.</p>
                 <dl>
                   <dt>무료 로컬 AI</dt>
-                  <dd>JIMAKU_MODE=local<br>STT_ENGINE=mlx<br>TRANSLATION_ENGINE=ollama</dd>
+                  <dd>JIMAKU_MODE=local<br>STT_ENGINE=auto<br>TRANSLATION_ENGINE=ollama</dd>
                   <dt>OpenAI 호환 API</dt>
                   <dd>JIMAKU_MODE=api<br>TRANSLATION_ENGINE=openai<br>OPENAI_API_BASE_URL · OPENAI_API_KEY · OPENAI_MODEL 설정</dd>
                   <dt>Google Cloud</dt>

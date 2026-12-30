@@ -6,7 +6,7 @@ import { parseSrt, readSrt } from "../srt.mjs";
 test("MV3 grants only current-tab injection and display preferences", () => {
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url)));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "3.0.1");
+  assert.equal(manifest.version, "3.1.0");
   assert.deepEqual(manifest.permissions.sort(), ["activeTab", "scripting", "storage"]);
   for (const key of ["host_permissions", "content_scripts", "background", "optional_host_permissions"]) {
     assert.equal(Object.hasOwn(manifest, key), false);

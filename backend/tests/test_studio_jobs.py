@@ -73,14 +73,38 @@ def check_tracks(client, job, count):
 
 
 def test_defaults_home_readiness_and_health(client):
-    assert client.get("/api/health").json() == {"status": "ok", "version": "3.0.1"}
+    assert client.get("/api/health").json() == {"status": "ok", "version": "3.1.0"}
     assert client.get("/video").status_code == 200
     body = client.get(API).json()
     assert body["mode"] == "local" and body["translation"]["ready"]
-    assert body["translation"]["model"] == "translategemma:12b"
+    assert body["translation"]["model"] == "gemma4:12b"
     assert body["review"]["model"] == "gemma4:12b"
     assert not body["stt"]["ready"] and settings.host == "127.0.0.1"
     assert client.get(JOBS).json() == {"jobs": []}
+
+
+def test_example_srt_endpoint(client):
+    response = client.get(f"{API}/example-srt")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    cues = list(srt.parse(response.text))
+    assert len(cues) >= 2 and "안녕하세요" in cues[0].content
+
+
+@pytest.mark.parametrize("system,machine,installed,expected", [
+    ("Darwin", "arm64", {"mlx_whisper"}, "mlx"),
+    ("Darwin", "arm64", {"faster_whisper"}, "local"),
+    ("Darwin", "arm64", set(), "mlx"),
+    ("Windows", "AMD64", {"mlx_whisper", "faster_whisper"}, "local"),
+    ("Linux", "x86_64", {"faster_whisper"}, "local"),
+    ("Darwin", "x86_64", {"faster_whisper"}, "local"),
+])
+def test_resolve_stt_engine_auto(monkeypatch, system, machine, installed, expected):
+    monkeypatch.setattr(engines.platform, "system", lambda: system)
+    monkeypatch.setattr(engines.platform, "machine", lambda: machine)
+    monkeypatch.setattr(engines, "_installed", lambda *pkgs: all(p in installed for p in pkgs))
+    assert engines.resolve_stt_engine("auto") == expected
+    assert engines.resolve_stt_engine("none") == "none"
 
 
 @pytest.mark.parametrize("name,raw,options", [
