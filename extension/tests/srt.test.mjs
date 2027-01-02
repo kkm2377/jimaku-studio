@@ -3,15 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { parseSrt, readSrt } from "../srt.mjs";
 
-test("MV3 grants only current-tab injection and display preferences", () => {
+test("MV3 grants only current-tab injection and local storage", () => {
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url)));
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, "3.1.0");
   assert.deepEqual(manifest.permissions.sort(), ["activeTab", "scripting", "storage"]);
-  for (const key of ["host_permissions", "content_scripts", "background", "optional_host_permissions"]) {
+  for (const key of ["host_permissions", "content_scripts", "optional_host_permissions"]) {
     assert.equal(Object.hasOwn(manifest, key), false);
   }
   assert.ok(existsSync(new URL("../" + manifest.action.default_popup, import.meta.url)));
+  assert.equal(manifest.background.service_worker, "recent-worker.js");
 });
 
 test("UTF-8 BOM, Windows line endings and two-language Studio output", async () => {
