@@ -20,6 +20,11 @@
   <main>
     <p role="status" id="status">현재 탭에서 동영상을 찾고 있습니다.</p>
     <button type="button" id="retry" hidden>다시 찾기</button>
+    <section id="recents" aria-labelledby="recentTitle">
+      <div class="row"><h2 id="recentTitle">최근 본 영상</h2><label class="remember"><input type="checkbox" id="remember"> 이 기기에 기록</label></div>
+      <p id="recentHint">켜면 자막을 보며 재생한 위치를 이 기기에만 기록합니다.</p>
+      <div id="recentList"></div>
+    </section>
     <section id="workspace" hidden>
       <label id="target" hidden>동영상 선택<select id="video"></select></label>
       <div id="source" hidden>
@@ -65,6 +70,6 @@
       </div>
     </section>
   </main>
-  <footer>이 탭에서만 표시합니다. 글자 크기와 여백만 저장합니다.</footer>
+  <footer>기록을 켜면 주소·위치와 작은 SRT를 이 기기에만 저장합니다. 끄면 시청 기록이 삭제됩니다.</footer>
 </body>
 </html>

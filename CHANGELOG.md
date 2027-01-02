@@ -3,6 +3,10 @@
 All notable changes to **Jimaku Studio** are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## Unreleased
+
+- The optional Chrome viewer can remember five meaningful subtitle watches on this device, with progress and same-tab resume. This is off by default, uses no new permissions and never contacts a server. Disabling it clears the history and pending resumes.
+
 ## [3.1.0] - 2026-12-31
 
 ### Added & Improved

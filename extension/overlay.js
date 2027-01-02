@@ -85,6 +85,7 @@
       if (!video.paused && !video.ended) frame = requestAnimationFrame(paint);
     }
 
+    globalThis.jimakuCreateTracker?.(video, state, cues, events.signal);
     const opts = { signal: events.signal };
     for (const type of ["play", "pause", "seeked", "seeking", "ended", "timeupdate"]) {
       video.addEventListener(type, paint, opts);
@@ -110,6 +111,11 @@
 
   function dispatch(action, data = {}) {
     if (current && !current.video.isConnected) detach();
+    if (action === "resume") return restore(data);
+    if (action === "tracking" && current) {
+      const {video,state,cues} = current;
+      detach(); attach(video,cues,{...state,historyEpoch:data.epoch});
+    }
     if (action === "unload") detach();
     if (action === "load" || action === "move") {
       const item = candidates().find(item => item.id === data.videoId);
@@ -119,7 +125,7 @@
       detach();
       attach(item.video, moving?.cues ?? data.cues, moving ? { ...moving.state, videoId: item.id } : {
         videoId: item.id, name: data.name, count: data.cues.length,
-        visible: true, offsetMs: 0, size: data.size, position: data.position,
+        visible: true, offsetMs: 0, size: data.size, position: data.position, historyEpoch:data.historyEpoch,
       });
     }
     if (action === "set") {
@@ -131,6 +137,33 @@
       state: current?.state ?? null,
       videos: candidates().map(({ id, width, height, playing }) => ({ id, width, height, playing })),
     };
+  }
+
+  async function restore({row, pref, epoch, expires, nonce}) {
+    const end = Math.min(Date.now()+9000, expires);
+    let seen;
+    while (Date.now()<end && location.href===row.url && !document.hidden) {
+      const all=candidates();
+      if (all.length>1) return {restored:false};
+      const item=all[0], v=item?.video;
+      if (seen && seen!==v) return {restored:false};
+      if (v) seen=v;
+      if (v?.readyState>=1 && Number.isFinite(v.duration) && v.duration>0) {
+        if (Math.abs(v.duration-row.duration)>Math.max(2,row.duration*.01)) return {restored:false};
+        if (current && (current.video!==v || current.state.name!==row.name)) return {restored:false};
+        const grant=await chrome.runtime.sendMessage({type:"jimaku:claim",nonce});
+        if (!grant?.ok || document.hidden || Date.now()>end || location.href!==row.url ||
+            !v.isConnected || candidates().length!==1 || (current && (current.video!==v || current.state.name!==row.name))) return {restored:false};
+        if (row.cues?.length && !current) {
+          dispatch("load",{...pref,cues:row.cues,name:row.name,videoId:item.id,historyEpoch:epoch});
+          dispatch("set",{offsetMs:row.offsetMs || 0});
+        }
+        if (!row.completed) v.currentTime=Math.min(v.duration,Math.max(0,row.position));
+        return {restored:true};
+      }
+      await new Promise(resolve=>setTimeout(resolve,150));
+    }
+    return {restored:false};
   }
 
   globalThis.jimakuSrtOverlay = dispatch;

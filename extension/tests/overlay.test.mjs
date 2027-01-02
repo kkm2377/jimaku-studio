@@ -25,7 +25,8 @@ function page() {
     querySelectorAll: selector => { assert.equal(selector, "video"); return videos; },
   });
   const ctx = vm.createContext({
-    document, window: new Element(), AbortController,
+    document, window: new Element(), AbortController, location: {href:"https://example.test/one"},
+    chrome:{runtime:{sendMessage:async()=>({ok:true})}},
     ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
   });
@@ -37,7 +38,7 @@ function page() {
     cues: [{ start: 1000, end: 4000, text: "<script>hello</script>" }, { start: 2000, end: 3000, text: "B" }],
   });
   const seek = time => { video.currentTime = time; video.dispatchEvent(new Event("seeked")); };
-  return { document, video, videos, send, inject, load, root, label: () => root.child.shadow.child, seek };
+  return { ctx, document, video, videos, send, inject, load, root, label: () => root.child.shadow.child, seek };
 }
 
 test("inspection never adds UI; reopening the popup keeps one active overlay", () => {
@@ -87,6 +88,33 @@ test("toggle, placement, manual unload and cleanup when media is replaced", () =
   video.dispatchEvent(new Event("emptied"));
   assert.equal(send("inspect").state, null);
   assert.equal(root.child, null);
+});
+
+test("resume restores a single matching video and small cached SRT; completed means no seek", async () => {
+  for(const completed of [true,false]) {
+    const f=page();Object.assign(f.video,{duration:180,readyState:2});
+    const row={url:f.ctx.location.href,name:"lesson.srt",cues:[{start:0,end:4000,text:"Lesson"}],
+      duration:180,position:48,offsetMs:500,completed};
+    const data={row,pref:{size:24,position:10},epoch:"test",nonce:"one",expires:Date.now()+1000};
+    assert.equal((await f.send("resume",data)).restored,true);
+    assert.equal(f.video.currentTime,completed?1:48);
+    assert.equal(f.video.paused,true);
+    assert.equal(f.send("inspect").state.name,"lesson.srt");
+    assert.equal(f.send("inspect").state.offsetMs,500);
+  }
+});
+test("resume does not seek different media or consume a revoked permission",async()=>{
+  for(const mode of ["changed-length","denied","duplicate-player","wrong-url","expired"]) {
+    const f=page();Object.assign(f.video,{duration:180,readyState:2});
+    const data={row:{url:f.ctx.location.href,name:"lesson",duration:180,position:48},pref:{},expires:Date.now()+1000};
+    if(mode==="changed-length") data.row.duration=22;
+    if(mode==="denied") f.ctx.chrome.runtime.sendMessage=async()=>({ok:false});
+    if(mode==="duplicate-player") f.videos.push(f.video);
+    if(mode==="wrong-url") data.row.url+="other";
+    if(mode==="expired") data.expires=1;
+    assert.equal((await f.send("resume",data)).restored,false);
+    assert.equal(f.video.currentTime,1);assert.equal(f.send("inspect").state,null);
+  }
 });
 
 test("explicit selection across players, preserving sync but never silently switching", () => {

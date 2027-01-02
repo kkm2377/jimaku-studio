@@ -1,8 +1,9 @@
 import { readSrt } from "./srt.mjs";
+import { blank, stamp } from "./recent-core.mjs";
 
 const $ = id => document.getElementById(id);
 const prefs = { size: 24, position: 10 };
-let target;
+let target, activeTab, recentStore=blank();
 let state;
 let pending = Promise.resolve();
 
@@ -69,8 +70,12 @@ async function connect() {
   $("retry").disabled = true;
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTab={tabId:tab.id,windowId:tab.windowId};
+    if (tab.incognito) { $("recents").hidden=true; recentStore=blank(); }
+    else await refreshRecent();
+    if (recentStore.enabled) await chrome.runtime.sendMessage({type:"jimaku:ready",tabId:tab.id});
     const [injected] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id }, files: ["overlay.js"],
+      target: { tabId: tab.id }, files: ["tracker.js","overlay.js"],
     });
     // Pin all file transfers to that exact top-level document, even after navigation.
     target = { tabId: tab.id, documentIds: [injected.documentId] };
@@ -113,7 +118,7 @@ $("file").onchange = async event => {
   $("choose").disabled = true;
   try {
     const cues = await readSrt(file);
-    await send("load", () => ({ ...prefs, videoId, name: file.name, cues }));
+    await send("load", () => ({ ...prefs, historyEpoch:recentStore.enabled ? recentStore.epoch : undefined, videoId, name: file.name, cues }));
   } catch (error) {
     message(error instanceof DOMException ? "파일을 읽지 못했습니다. 다시 선택하세요." : error.message, true);
   } finally {
@@ -145,4 +150,40 @@ for (const key of Object.keys(prefs)) {
     }
   };
 }
+async function refreshRecent() {
+  const values=await chrome.storage.local.get({watchRecents:null});
+  recentStore=values.watchRecents || blank();
+  $("remember").checked=recentStore.enabled;
+  $("recentHint").textContent=recentStore.enabled
+    ? (recentStore.rows.length ? "선택하면 이 탭에서 열립니다." : "자막을 켜고 30초 정도 보면 여기에 표시돼요.")
+    : "켜면 자막을 보며 재생한 위치를 이 기기에만 기록합니다.";
+  $("recentList").replaceChildren(...(recentStore.enabled ? recentStore.rows : []).map(row=>{
+    const b=document.createElement("button"),title=document.createElement("strong"),
+      detail=document.createElement("small"),go=document.createElement("span"),bar=document.createElement("progress");
+    b.className="recent"; b.type="button"; title.textContent=row.name;
+    const percentage=Math.min(100,Math.round(row.position*100/row.duration));
+    detail.textContent=stamp(row.position)+" / "+stamp(row.duration)+" · "+percentage+"%"+(row.completed?" · 시청 완료":"");
+    go.textContent="▶"; go.setAttribute("aria-hidden","true");
+    bar.max=100;bar.value=percentage;bar.setAttribute("aria-label","시청 진행률");
+    b.setAttribute("aria-label",row.name+", "+detail.textContent+", 현재 탭에서 열기");b.append(title,detail,go,bar);
+    b.onclick=async()=>{
+      try { if (!activeTab) throw Error();
+        const r=await chrome.runtime.sendMessage({type:"jimaku:open",...activeTab,url:row.url,name:row.name});
+        if (!r?.ok) throw Error();
+        window.close();
+      } catch { message("현재 탭을 확인하지 못했어요. 원하는 탭에서 팝업을 다시 열어 주세요.",true); }
+    };
+    return b;
+  }));
+}
+$("remember").onchange=async()=>{
+  const box=$("remember");box.disabled=true;
+  try{
+    const res=await chrome.runtime.sendMessage({type:"jimaku:enable",value:box.checked});
+    if (!res?.ok) throw Error();
+    await refreshRecent();
+    if (state && !$("workspace").hidden) await send("tracking",()=>({epoch:recentStore.enabled?recentStore.epoch:undefined}));
+  }catch{message("시청 기록 설정을 저장하지 못했어요.",true);}
+  finally{box.disabled=false;}
+};
 connect();
